@@ -4,8 +4,7 @@ import { loadSave, writeSave } from "./storage.js";
 import { cloneFigure, DEFAULT_FIGURE, randomFigure, sanitizeFigure } from "./cast.js";
 import { attachInput, consumePress, endFrame } from "./input.js";
 import { isMuted, setMute, sfx, toggleMute, unlockAudio } from "./audio.js";
-import { bookFor } from "./anim.js";
-import { createFigure } from "./figure.js";
+import { createFigure, loadFighter } from "./figure.js";
 import { disposeWeapon, flashWeapon, makePistol, makeSword } from "./weapons.js";
 import { buildYard, disposeYard, skyFor } from "./yard.js";
 import { createPistols } from "./pistols.js";
@@ -158,7 +157,7 @@ function placePair(left, right, gap, yaw) {
 
 function spawnFigure(spec, kind) {
   const figure = createFigure(spec);
-  figure.useBook(bookFor(kind || "pistols"));
+  figure.useBook(kind || "pistols");
   if (kind === "pistols") {
     const weapon = makePistol();
     figure.handR.add(weapon);
@@ -251,7 +250,7 @@ function openCreator(which, hint) {
   const figure = spawnFigure(app.draft, null);
   figure.root.position.set(-0.15, 0, 0);
   figure.root.rotation.y = app.yaw;
-  figure.useBook(bookFor("pistols"));
+  figure.useBook("pistols");
   frameCamera([0.15, 1.22, 2.85], [-0.15, 1.12, 0]);
   renderCreator(ui, { which, draft: app.draft, hint }, creatorActions());
 }
@@ -297,7 +296,7 @@ function rebuildCreatorFigure() {
   const figure = spawnFigure(sanitizeFigure(app.draft), null);
   figure.root.position.set(-0.15, 0, 0);
   figure.root.rotation.y = yaw;
-  figure.useBook(bookFor("pistols"));
+  figure.useBook("pistols");
   app.yaw = yaw;
 }
 
@@ -685,12 +684,18 @@ function bindPointer() {
   canvas.addEventListener("pointercancel", stop);
 }
 
-function main() {
+async function main() {
   applyPalette();
   paintGrain();
   attachInput();
   bindKeys();
   if (!setupThree()) return;
+  try {
+    await loadFighter();
+  } catch (err) {
+    bootFailed("Could not load the fighter.");
+    return;
+  }
   bindPointer();
   const armAudio = () => unlockAudio();
   window.addEventListener("pointerdown", armAudio);
