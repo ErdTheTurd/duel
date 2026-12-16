@@ -93,8 +93,7 @@ export function buildYard(kind) {
   } else {
     horizon(root, PALETTE.umber, -7.2, 22, 2.2);
     owned.push(sun(root, 2.2, 3.5, -6.4, 0.62));
-    part(root, GEO.box, PALETTE.brick, [-3.2, 0.55, -1.6], [0.8, 1.1, 0.8]);
-    part(root, GEO.cylinder, PALETTE.soot, [3.1, 0.55, -1.2], [0.35, 1.1, 0.35]);
+    part(root, GEO.cylinder, PALETTE.soot, [3.4, 0.55, 1.4], [0.32, 1.1, 0.32]);
   }
 
   root.userData.owned = owned;

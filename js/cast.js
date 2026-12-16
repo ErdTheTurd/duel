@@ -166,7 +166,7 @@ const LOOKS = [
 ];
 
 export const DEFAULT_FIGURE = {
-  name: "",
+  name: "Player 1",
   build: "sturdy",
   skin: "amber",
   hairStyle: "sweep",
