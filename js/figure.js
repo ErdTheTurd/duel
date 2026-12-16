@@ -1,650 +1,332 @@
 import * as THREE from "../vendor/three/three.module.js";
-import { CLOTH, HAIR, PALETTE, SKIN } from "./palette.js";
-import { GEO, addOutline, inkMat, makeFaceToon, makeToon, outlineMaterial, paperMat } from "./materials.js";
-import { sampleClip } from "./anim.js";
-
-const BUILD = {
-  lean: {
-    hipY: 1.04,
-    shoulderW: 0.36,
-    waistW: 0.24,
-    chestD: 0.2,
-    waistD: 0.16,
-    torsoH: 0.5,
-    thighLen: 0.44,
-    shinLen: 0.42,
-    thighR: 0.062,
-    shinR: 0.048,
-    armLen: 0.34,
-    foreLen: 0.3,
-    armR: 0.048,
-    foreR: 0.04,
-    headR: 0.19,
-    hand: 1.05,
-    hipGap: 0.09,
-  },
-  sturdy: {
-    hipY: 0.98,
-    shoulderW: 0.5,
-    waistW: 0.34,
-    chestD: 0.24,
-    waistD: 0.2,
-    torsoH: 0.46,
-    thighLen: 0.4,
-    shinLen: 0.38,
-    thighR: 0.082,
-    shinR: 0.062,
-    armLen: 0.3,
-    foreLen: 0.27,
-    armR: 0.062,
-    foreR: 0.05,
-    headR: 0.21,
-    hand: 1.25,
-    hipGap: 0.11,
-  },
-  broad: {
-    hipY: 0.9,
-    shoulderW: 0.68,
-    waistW: 0.48,
-    chestD: 0.3,
-    waistD: 0.26,
-    torsoH: 0.42,
-    thighLen: 0.34,
-    shinLen: 0.32,
-    thighR: 0.11,
-    shinR: 0.084,
-    armLen: 0.26,
-    foreLen: 0.23,
-    armR: 0.082,
-    foreR: 0.066,
-    headR: 0.24,
-    hand: 1.5,
-    hipGap: 0.15,
-  },
-};
+import { GLTFLoader } from "../vendor/three/examples/jsm/loaders/GLTFLoader.js";
+import { clone as cloneSkeleton } from "../vendor/three/examples/jsm/utils/SkeletonUtils.js";
+import { CLOTH, EYE, HAIR, PALETTE, SKIN, clothForSkin } from "./palette.js";
+import { faceOutlineMaterial, inkMat, makeFaceToon, makeFigureToon, outlineMaterial, paperMat } from "./materials.js";
 
 const FLASH = new THREE.Color(PALETTE.flash);
+const Y_AXIS = new THREE.Vector3(0, 1, 0);
+const _bias = new THREE.Quaternion();
 
-function loft(rings, segs = 16) {
-  const positions = [];
-  const indices = [];
-  const starts = [];
-  for (const ring of rings) {
-    starts.push(positions.length / 3);
-    for (let i = 0; i < segs; i += 1) {
-      const a = (i / segs) * Math.PI * 2;
-      const rx = ring.rx;
-      const rz = ring.rz ?? ring.rx;
-      positions.push(Math.cos(a) * rx, ring.y, Math.sin(a) * rz);
+function markFlat(mat) {
+  mat.userData.flat = true;
+  return mat;
+}
+let template = null;
+
+export async function loadFighter() {
+  const loader = new GLTFLoader();
+  template = await loader.loadAsync("art/fighter.glb");
+  return template;
+}
+
+function clipKey(name) {
+  const bar = name.lastIndexOf("|");
+  return bar >= 0 ? name.slice(bar + 1) : name;
+}
+
+function materialFor(meshName, slotName, spec) {
+  const skin = SKIN[spec.skin] || SKIN.amber;
+  const cloth = CLOTH[clothForSkin(spec.skin, spec.cloth)] || CLOTH.clay;
+  const trim = CLOTH[spec.trim] || CLOTH.paper;
+  const hair = HAIR[spec.hairColor] || HAIR.ink;
+  if (meshName.startsWith("eyeWhite")) return markFlat(paperMat());
+  if (meshName.startsWith("pupil")) return markFlat(new THREE.MeshBasicMaterial({ color: EYE[spec.eyeColor] || PALETTE.ink }));
+  if (meshName.startsWith("brow") || meshName === "mouth") return markFlat(inkMat());
+  if (meshName.startsWith("hair")) return makeFigureToon(hair);
+  if (meshName === "collar") return makeFigureToon(cloth);
+  if (meshName === "boots" || meshName === "acc_belt") return makeFigureToon(PALETTE.ink);
+  if (meshName === "acc_earring") return makeFigureToon(PALETTE.clay);
+  if (meshName === "hat_band" || meshName === "hat_wrap" || meshName === "top_sash" || meshName === "legs_wraps" || meshName === "acc_scarf" || meshName === "acc_wraps" || meshName.startsWith("buttons")) {
+    return makeFigureToon(trim);
+  }
+  if (meshName.startsWith("hat") || meshName.startsWith("top") || meshName.startsWith("legs")) return makeFigureToon(cloth);
+  if (slotName === "Face") return makeFaceToon(skin);
+  if (slotName === "Boot") return makeFigureToon(PALETTE.ink);
+  if (slotName === "Cloth") return makeFigureToon(cloth);
+  if (slotName === "Trim") return makeFigureToon(trim);
+  if (slotName === "Hair") return makeFigureToon(hair);
+  return makeFigureToon(skin);
+}
+
+function restyle(mesh, spec) {
+  const slots = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+  const next = slots.map((slot) => materialFor(mesh.name, slot && slot.name, spec));
+  mesh.material = next.length === 1 ? next[0] : next;
+  const list = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+  mesh.userData.slots = list;
+}
+
+function bakeMorphs(mesh, weights) {
+  const geo = mesh.geometry.clone();
+  const morphs = geo.morphAttributes.position;
+  const dict = mesh.morphTargetDictionary;
+  if (morphs && dict) {
+    const pos = geo.getAttribute("position");
+    const arr = pos.array;
+    for (const [name, index] of Object.entries(dict)) {
+      const weight = weights[name] || 0;
+      const delta = morphs[index];
+      if (!weight || !delta) continue;
+      const src = delta.array;
+      for (let i = 0; i < arr.length; i += 1) arr[i] += src[i] * weight;
     }
+    pos.needsUpdate = true;
   }
-  for (let r = 0; r < rings.length - 1; r += 1) {
-    for (let i = 0; i < segs; i += 1) {
-      const i2 = (i + 1) % segs;
-      const a = starts[r] + i;
-      const b = starts[r] + i2;
-      const c = starts[r + 1] + i;
-      const d = starts[r + 1] + i2;
-      indices.push(a, b, c, b, d, c);
-    }
-  }
-  const bottom = positions.length / 3;
-  positions.push(0, rings[0].y, 0);
-  const top = positions.length / 3;
-  positions.push(0, rings[rings.length - 1].y, 0);
-  for (let i = 0; i < segs; i += 1) {
-    const i2 = (i + 1) % segs;
-    indices.push(bottom, starts[0] + i2, starts[0] + i);
-    indices.push(top, starts[starts.length - 1] + i, starts[starts.length - 1] + i2);
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-  geo.setIndex(indices);
+  geo.morphAttributes = {};
   geo.computeVertexNormals();
-  return geo;
+  geo.userData.owned = true;
+  mesh.geometry = geo;
+  mesh.morphTargetInfluences = undefined;
+  mesh.morphTargetDictionary = undefined;
 }
 
-function torsoShape(b) {
-  const h = b.torsoH;
-  const hip = b.waistW * 0.55;
-  const waist = b.waistW * 0.42;
-  const chest = b.shoulderW * 0.46;
-  return loft([
-    { y: -0.08, rx: hip * 0.75, rz: b.waistD * 0.42 },
-    { y: 0.0, rx: hip, rz: b.waistD * 0.55 },
-    { y: h * 0.22, rx: waist, rz: b.waistD * 0.46 },
-    { y: h * 0.48, rx: (waist + chest) * 0.55, rz: b.chestD * 0.5 },
-    { y: h * 0.74, rx: chest, rz: b.chestD * 0.55 },
-    { y: h * 0.92, rx: chest * 0.62, rz: b.chestD * 0.36 },
-    { y: h + 0.04, rx: b.headR * 0.28, rz: b.headR * 0.24 },
-  ]);
-}
-
-function limbShape(r0, r1, length) {
-  return loft([
-    { y: r0 * 0.35, rx: r0 * 0.35 },
-    { y: 0, rx: r0 },
-    { y: -length * 0.45, rx: r0 * 0.62 + r1 * 0.38 },
-    { y: -length, rx: r1 },
-    { y: -length - r1 * 0.45, rx: r1 * 0.42 },
-  ], 12);
-}
-
-function headShape(r) {
-  return loft([
-    { y: -r * 0.02, rx: r * 0.2, rz: r * 0.22 },
-    { y: r * 0.12, rx: r * 0.4, rz: r * 0.42 },
-    { y: r * 0.34, rx: r * 0.55, rz: r * 0.58 },
-    { y: r * 0.58, rx: r * 0.62, rz: r * 0.66 },
-    { y: r * 0.82, rx: r * 0.58, rz: r * 0.6 },
-    { y: r * 1.02, rx: r * 0.42, rz: r * 0.4 },
-    { y: r * 1.16, rx: r * 0.16, rz: r * 0.14 },
-  ]);
-}
-
-function mittenShape(s) {
-  const w = 0.05 * s;
-  const t = 0.034 * s;
-  const len = 0.1 * s;
-  return loft([
-    { y: 0.012 * s, rx: w * 0.4, rz: t * 0.4 },
-    { y: 0, rx: w * 0.85, rz: t * 0.75 },
-    { y: -len * 0.55, rx: w, rz: t },
-    { y: -len, rx: w * 0.78, rz: t * 0.82 },
-    { y: -len - 0.018 * s, rx: w * 0.28, rz: t * 0.32 },
-  ], 10);
-}
-
-function thumbShape(s) {
-  const r = 0.018 * s;
-  return loft([
-    { y: r * 0.2, rx: r * 0.4 },
-    { y: 0, rx: r },
-    { y: -0.045 * s, rx: r * 0.85 },
-    { y: -0.06 * s, rx: r * 0.35 },
-  ], 8);
-}
-
-function bootShape(s) {
-  const sections = [
-    { z: -0.06 * s, rx: 0.045 * s, ry: 0.04 * s },
-    { z: -0.01 * s, rx: 0.055 * s, ry: 0.05 * s },
-    { z: 0.06 * s, rx: 0.05 * s, ry: 0.042 * s },
-    { z: 0.12 * s, rx: 0.032 * s, ry: 0.028 * s },
-  ];
-  const segs = 10;
-  const positions = [];
-  const indices = [];
-  const starts = [];
-  for (const ring of sections) {
-    starts.push(positions.length / 3);
-    for (let i = 0; i < segs; i += 1) {
-      const a = (i / segs) * Math.PI * 2;
-      positions.push(Math.cos(a) * ring.rx, Math.sin(a) * ring.ry, ring.z);
-    }
+function addSkinnedOutline(mesh, thickness, soft) {
+  const geo = mesh.geometry.clone();
+  const pos = geo.getAttribute("position");
+  let nrm = geo.getAttribute("normal");
+  if (!nrm) {
+    geo.computeVertexNormals();
+    nrm = geo.getAttribute("normal");
   }
-  for (let r = 0; r < sections.length - 1; r += 1) {
-    for (let i = 0; i < segs; i += 1) {
-      const i2 = (i + 1) % segs;
-      const a = starts[r] + i;
-      const b = starts[r] + i2;
-      const c = starts[r + 1] + i;
-      const d = starts[r + 1] + i2;
-      indices.push(a, b, c, b, d, c);
-    }
+  for (let i = 0; i < pos.count; i += 1) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const n = Math.sin(x * 11.3 + y * 6.1 + z * 4.4) * 43758.5453;
+    const wobble = 0.58 + 0.62 * (n - Math.floor(n));
+    const w = thickness * wobble;
+    pos.setXYZ(i, x + nrm.getX(i) * w, y + nrm.getY(i) * w, z + nrm.getZ(i) * w);
   }
-  const heel = positions.length / 3;
-  positions.push(0, 0, sections[0].z);
-  const toe = positions.length / 3;
-  positions.push(0, 0, sections[sections.length - 1].z);
-  for (let i = 0; i < segs; i += 1) {
-    const i2 = (i + 1) % segs;
-    indices.push(heel, starts[0] + i, starts[0] + i2);
-    indices.push(toe, starts[starts.length - 1] + i2, starts[starts.length - 1] + i);
+  pos.needsUpdate = true;
+  const skin = new THREE.SkinnedMesh(geo, soft ? faceOutlineMaterial : outlineMaterial);
+  skin.bind(mesh.skeleton, mesh.bindMatrix);
+  skin.position.copy(mesh.position);
+  skin.quaternion.copy(mesh.quaternion);
+  skin.scale.copy(mesh.scale);
+  skin.frustumCulled = false;
+  skin.renderOrder = soft ? 1 : 0;
+  mesh.renderOrder = soft ? 3 : 2;
+  skin.userData.outline = true;
+  geo.userData.owned = true;
+  mesh.parent.add(skin);
+  return skin;
+}
+
+function gripOn(hand, elbow) {
+  hand.updateWorldMatrix(true, false);
+  elbow.updateWorldMatrix(true, false);
+  const handPos = new THREE.Vector3();
+  const elbowPos = new THREE.Vector3();
+  hand.getWorldPosition(handPos);
+  elbow.getWorldPosition(elbowPos);
+  const along = handPos.sub(elbowPos);
+  if (along.lengthSq() < 1e-8) along.set(1, 0, 0);
+  along.normalize();
+  const grip = new THREE.Group();
+  grip.name = "grip";
+  hand.add(grip);
+  const inv = new THREE.Matrix4().copy(hand.matrixWorld).invert();
+  const localAlong = along.clone().transformDirection(inv);
+  const y = localAlong.negate();
+  const up = new THREE.Vector3(0, 1, 0).transformDirection(inv);
+  let x = new THREE.Vector3().crossVectors(up, y);
+  if (x.lengthSq() < 1e-6) x = new THREE.Vector3(1, 0, 0).cross(y);
+  x.normalize();
+  const z = new THREE.Vector3().crossVectors(x, y).normalize();
+  grip.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
+  grip.position.set(0, -0.055, 0.012);
+  return grip;
+}
+
+function wanted(spec) {
+  const names = new Set(["body", "boots", "mouth", "eyeWhiteL", "eyeWhiteR", "pupilL", "pupilR", "browL", "browR"]);
+  if (spec.hairStyle && spec.hairStyle !== "shaved") names.add(`hair_${spec.hairStyle}`);
+  if (spec.hat && spec.hat !== "none") names.add(`hat_${spec.hat}`);
+  if (spec.top === "sash") {
+    names.add("top_tunic");
+    names.add("top_sash");
+    names.add("collar");
+  } else if (spec.top) {
+    names.add(`top_${spec.top}`);
+    if (spec.top !== "sash") names.add("collar");
   }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-  geo.setIndex(indices);
-  geo.computeVertexNormals();
-  return geo;
+  if (spec.legs) names.add(`legs_${spec.legs}`);
+  if (spec.accessory && spec.accessory !== "none") names.add(`acc_${spec.accessory}`);
+  if (spec.top === "tunic" || spec.top === "jacket" || spec.top === "vest") {
+    names.add("buttons_0");
+    names.add("buttons_1");
+    names.add("buttons_2");
+  }
+  return names;
 }
 
 export function createFigure(spec) {
-  const b = BUILD[spec.build] || BUILD.sturdy;
-  const skin = SKIN[spec.skin] || SKIN.amber;
-  const cloth = CLOTH[spec.cloth] || CLOTH.clay;
-  const trim = CLOTH[spec.trim] || CLOTH.paper;
-  const hairColor = HAIR[spec.hairColor] || HAIR.ink;
-  const shirt = spec.top === "vest" || spec.top === "sash" ? trim : cloth;
-
-  const root = new THREE.Group();
-  const motion = new THREE.Group();
-  root.add(motion);
-  const bones = {};
-  const owned = [];
+  if (!template) throw new Error("Fighter model is not loaded.");
+  const root = cloneSkeleton(template.scene);
+  root.name = "fighter";
+  const names = wanted(spec);
+  const weights = {
+    lean: spec.build === "lean" ? 1 : 0,
+    broad: spec.build === "broad" ? 1 : 0,
+    nose_button: spec.nose === "button" ? 1 : 0,
+    nose_broad: spec.nose === "broad" ? 1 : 0,
+  };
   const skinned = [];
-  const eyePivots = [];
-
-  function bone(parent, name, x, y, z) {
-    const g = new THREE.Group();
-    g.name = name;
-    g.position.set(x, y, z);
-    parent.add(g);
-    bones[name] = g;
-    return g;
-  }
-
-  function part(parent, geo, color, opts = {}) {
-    const mesh = new THREE.Mesh(geo, makeToon(color));
-    const pos = opts.pos || [0, 0, 0];
-    const rot = opts.rot || [0, 0, 0];
-    const scale = opts.scale || [1, 1, 1];
-    mesh.position.set(pos[0], pos[1], pos[2]);
-    mesh.rotation.set(rot[0], rot[1], rot[2]);
-    mesh.scale.set(scale[0], scale[1], scale[2]);
-    mesh.userData.base = color;
-    if (opts.outline !== false) addOutline(mesh, opts.thickness ?? 0.028);
-    parent.add(mesh);
-    skinned.push(mesh);
-    return mesh;
-  }
-
-  function own(geo, parent, color, opts) {
-    owned.push(geo);
-    return part(parent, geo, color, opts);
-  }
-
-  function faceBall(parent, color, pos, scale) {
-    const mesh = new THREE.Mesh(GEO.sphere, makeFaceToon(color));
-    mesh.position.set(pos[0], pos[1], pos[2]);
-    mesh.scale.set(scale[0], scale[1], scale[2]);
-    mesh.userData.base = color;
-    mesh.userData.face = true;
-    mesh.material.polygonOffset = true;
-    mesh.material.polygonOffsetFactor = -4;
-    mesh.material.polygonOffsetUnits = -4;
-    addOutline(mesh, 0.003);
-    parent.add(mesh);
-    skinned.push(mesh);
-  }
-
-  function ownFace(geo, parent, color) {
-    owned.push(geo);
-    const mesh = new THREE.Mesh(geo, makeFaceToon(color));
-    mesh.userData.base = color;
-    mesh.userData.face = true;
-    mesh.material.polygonOffset = true;
-    mesh.material.polygonOffsetFactor = -4;
-    mesh.material.polygonOffsetUnits = -4;
-    addOutline(mesh, 0.003);
-    parent.add(mesh);
-    skinned.push(mesh);
-    return mesh;
-  }
-
-  const hips = bone(motion, "hips", 0, b.hipY, 0);
-  const torso = bone(hips, "torso", 0, 0, 0);
-  own(torsoShape(b), torso, shirt, { thickness: 0.032 });
-  addScuffs(torso, b, spec, part);
-
-  if (spec.top === "vest") {
-    part(torso, GEO.sphere, cloth, {
-      pos: [-b.shoulderW * 0.16, b.torsoH * 0.58, b.chestD * 0.42],
-      scale: [b.shoulderW * 0.2, b.torsoH * 0.28, 0.05],
-    });
-    part(torso, GEO.sphere, cloth, {
-      pos: [b.shoulderW * 0.16, b.torsoH * 0.58, b.chestD * 0.42],
-      scale: [b.shoulderW * 0.2, b.torsoH * 0.28, 0.05],
-    });
-  }
-  if (spec.top === "sash") {
-    part(torso, GEO.box, cloth, {
-      pos: [0, b.torsoH * 0.5, b.chestD * 0.5],
-      rot: [0, 0, 0.65],
-      scale: [b.shoulderW * 0.85, 0.06, 0.035],
-    });
-  }
-  if (spec.accessory === "belt") {
-    part(torso, GEO.box, PALETTE.ink, {
-      pos: [0, 0.04, 0],
-      scale: [b.waistW * 0.95, 0.04, b.waistD * 0.95],
-      thickness: 0.012,
-    });
-  }
-  if (spec.accessory === "scarf") {
-    part(torso, GEO.box, trim, {
-      pos: [0.04, b.torsoH * 0.72, b.chestD * 0.4],
-      scale: [0.05, b.torsoH * 0.32, 0.03],
-    });
-  }
-
-  const head = bone(torso, "head", 0, b.torsoH + 0.02, 0);
-  ownFace(headShape(b.headR), head, skin);
-  const r = b.headR;
-  faceBall(head, skin, [r * 0.72, r * 0.48, 0.02], [0.032, 0.05, 0.022]);
-  faceBall(head, skin, [-r * 0.72, r * 0.48, 0.02], [0.032, 0.05, 0.022]);
-  const noseLen = spec.nose === "broad" ? 0.05 : spec.nose === "button" ? 0.03 : 0.04;
-  const noseW = spec.nose === "broad" ? 0.038 : 0.02;
-  faceBall(head, skin, [0, r * 0.46, r * 0.62], [noseW, noseLen * 0.65, noseLen]);
-  addFace(head, spec, eyePivots);
-  addHair(head, spec, hairColor, own, part);
-  addHat(head, spec, cloth, trim, own, part);
-
-  if (spec.accessory === "earring") {
-    part(head, GEO.sphere, PALETTE.clay, {
-      pos: [-r * 0.78, r * 0.36, 0.02],
-      scale: [0.016, 0.016, 0.016],
-      thickness: 0.006,
-    });
-  }
-
-  const upperColor = spec.top === "jacket" || spec.top === "tunic" ? cloth : skin;
-  const foreColor = spec.top === "jacket" ? cloth : skin;
-
-  function buildArm(side) {
-    const sign = side === "L" ? 1 : -1;
-    const arm = bone(torso, side === "L" ? "armL" : "armR", sign * b.shoulderW * 0.42, b.torsoH * 0.78, 0);
-    own(limbShape(b.armR, b.foreR * 1.05, b.armLen), arm, upperColor);
-    const elbow = bone(arm, side === "L" ? "elbowL" : "elbowR", 0, -b.armLen, 0);
-    own(limbShape(b.foreR * 1.05, b.foreR * 0.85, b.foreLen), elbow, foreColor);
-    if (spec.accessory === "wraps") {
-      part(elbow, GEO.box, trim, {
-        pos: [0, -b.foreLen * 0.4, 0],
-        scale: [b.foreR * 2.4, 0.03, b.foreR * 2.4],
-        thickness: 0.008,
-      });
+  const outlines = [];
+  const eyes = [];
+  root.traverse((obj) => {
+    if (!obj.isMesh) return;
+    const baseName = obj.name.replace(/_\d+$/, "");
+    obj.visible = names.has(obj.name) || names.has(baseName);
+    obj.frustumCulled = false;
+    obj.castShadow = false;
+    obj.receiveShadow = false;
+    if (!obj.visible) return;
+    const slotName = obj.material && obj.material.name;
+    if (obj.isSkinnedMesh) bakeMorphs(obj, weights);
+    restyle(obj, spec);
+    skinned.push(obj);
+    const feature = obj.name.startsWith("eye") || obj.name.startsWith("pupil") || obj.name.startsWith("brow") || obj.name === "mouth";
+    if (feature) obj.renderOrder = 4;
+    if (obj.isSkinnedMesh && !feature) {
+      const facePart = slotName === "Face" || obj.name.endsWith("_2");
+      outlines.push(addSkinnedOutline(obj, facePart ? 0.008 : 0.022, facePart));
     }
-    const wrist = bone(elbow, side === "L" ? "wristL" : "wristR", 0, -b.foreLen, 0);
-    own(mittenShape(b.hand), wrist, skin, { thickness: 0.016 });
-    own(thumbShape(b.hand), wrist, skin, {
-      pos: [-sign * 0.04 * b.hand, -0.02 * b.hand, 0.02],
-      rot: [0.4, 0, sign * 0.9],
-      thickness: 0.01,
-    });
-    return wrist;
+    if (obj.name.startsWith("eyeWhite") || obj.name.startsWith("pupil")) eyes.push(obj);
+  });
+
+  const eyeSpread = spec.eyes === "wide" ? 1.22 : spec.eyes === "narrow" ? 0.82 : 1;
+  const eyeOpen = spec.eyes === "wide" ? 1.15 : spec.eyes === "narrow" ? 0.55 : 1;
+  for (const eye of eyes) {
+    eye.scale.x *= eyeSpread;
+    eye.scale.y *= eyeOpen;
+    eye.userData.baseScale = eye.scale.clone();
   }
-
-  const wristR = buildArm("R");
-  buildArm("L");
-
-  function buildLeg(side) {
-    const sign = side === "L" ? 1 : -1;
-    const leg = bone(hips, side === "L" ? "legL" : "legR", sign * b.hipGap, -0.02, 0);
-    const thighColor = spec.legs === "wraps" ? skin : cloth;
-    own(limbShape(b.thighR, b.shinR * 1.05, b.thighLen), leg, thighColor);
-    const knee = bone(leg, side === "L" ? "kneeL" : "kneeR", 0, -b.thighLen, 0);
-    const shinColor = spec.legs === "trousers" ? cloth : skin;
-    own(limbShape(b.shinR * 1.05, b.shinR * 0.8, b.shinLen), knee, shinColor);
-    if (spec.legs === "wraps") {
-      part(knee, GEO.box, cloth, {
-        pos: [0, -b.shinLen * 0.45, 0],
-        scale: [b.shinR * 2.4, 0.035, b.shinR * 2.4],
-        thickness: 0.008,
-      });
+  root.traverse((obj) => {
+    if (!obj.name.startsWith("brow")) return;
+    const sign = obj.name.endsWith("L") ? 1 : -1;
+    if (spec.brows === "heavy") obj.scale.y *= 1.7;
+    if (spec.brows === "thin") obj.scale.y *= 0.5;
+    if (spec.brows === "arched") obj.rotation.z += -sign * 0.35;
+  });
+  const mouth = root.getObjectByName("mouth");
+  if (mouth) {
+    if (spec.mouth === "stern") {
+      mouth.scale.x *= 1.25;
+      mouth.scale.y *= 0.55;
+      mouth.rotation.z = 0;
+    } else if (spec.mouth === "neutral") {
+      mouth.rotation.z = 0;
     }
-    const ankle = bone(knee, side === "L" ? "ankleL" : "ankleR", 0, -b.shinLen, 0);
-    const drop = Math.max(0.08, b.hipY - b.thighLen - b.shinLen);
-    own(limbShape(b.shinR * 0.9, b.shinR * 0.7, drop * 0.7), ankle, PALETTE.ink, { thickness: 0.016 });
-    own(bootShape(1 + b.shinR), ankle, PALETTE.ink, {
-      pos: [0, -drop + 0.02, 0.02],
-      thickness: 0.016,
-    });
   }
 
-  buildLeg("L");
-  buildLeg("R");
+  const bones = {};
+  root.traverse((obj) => {
+    if (obj.isBone) bones[obj.name] = obj;
+  });
+  root.updateMatrixWorld(true);
+  const handR = bones.handR ? gripOn(bones.handR, bones.elbowR || bones.armR) : root;
 
   const shadow = new THREE.Mesh(
-    new THREE.CircleGeometry(0.28 + b.waistW * 0.35, 18),
+    new THREE.CircleGeometry(0.46, 28),
     new THREE.MeshBasicMaterial({ color: PALETTE.ink, transparent: true, opacity: 0.28, depthWrite: false }),
   );
   shadow.rotation.x = -Math.PI / 2;
-  shadow.position.y = 0.02;
+  shadow.position.y = 0.015;
   root.add(shadow);
-  owned.push(shadow.geometry);
 
-  let book = null;
+  const mixer = new THREE.AnimationMixer(root);
+  const actions = {};
+  for (const clip of template.animations) {
+    const key = clipKey(clip.name);
+    const action = mixer.clipAction(clip);
+    const looping = key.endsWith("idle") || key.endsWith("block") || key === "walk";
+    action.setLoop(looping ? THREE.LoopRepeat : THREE.LoopOnce, Infinity);
+    action.clampWhenFinished = true;
+    actions[key] = action;
+  }
+
+  let prefix = "pistol_";
+  let current = null;
   let weapon = null;
-  const anim = { name: "", time: 0, clip: null, blend: 1, fromBones: null, fromRoot: null };
   let blinkIn = 0;
-  let blinkWait = 1.6 + Math.random() * 2;
-
-  function snapshotBones() {
-    const bonesOut = {};
-    for (const name of Object.keys(bones)) {
-      const rot = bones[name].rotation;
-      bonesOut[name] = { x: rot.x, y: rot.y, z: rot.z };
-    }
-    return bonesOut;
-  }
-
-  function snapshotRoot() {
-    return {
-      x: motion.position.x, y: motion.position.y, z: motion.position.z,
-      rx: motion.rotation.x, ry: motion.rotation.y, rz: motion.rotation.z,
-      sy: motion.scale.y,
-    };
-  }
+  let blinkWait = 1.4 + Math.random() * 2.2;
 
   function play(name) {
-    if (!book || !book[name]) return;
-    if (anim.name === name && book[name].loop) return;
-    anim.fromBones = snapshotBones();
-    anim.fromRoot = snapshotRoot();
-    anim.blend = 0;
-    anim.name = name;
-    anim.time = 0;
-    anim.clip = book[name];
+    const next = actions[prefix + name] || actions[name];
+    if (!next) return;
+    if (current === next && next.loop === THREE.LoopRepeat) return;
+    next.reset();
+    next.enabled = true;
+    next.setEffectiveWeight(1);
+    next.play();
+    if (current && current !== next) current.crossFadeTo(next, 0.12, false);
+    current = next;
   }
 
-  function applySample(sample, weight) {
-    const w = weight >= 1 || !anim.fromBones ? 1 : weight;
-    for (const [name, rot] of Object.entries(sample.bones)) {
-      const joint = bones[name];
-      if (!joint) continue;
-      const prev = anim.fromBones[name] || rot;
-      joint.rotation.set(
-        prev.x + (rot.x - prev.x) * w,
-        prev.y + (rot.y - prev.y) * w,
-        prev.z + (rot.z - prev.z) * w,
-      );
-    }
-    const from = anim.fromRoot || sample.root;
-    const rr = sample.root;
-    motion.position.set(
-      from.x + (rr.x - from.x) * w,
-      from.y + (rr.y - from.y) * w,
-      from.z + (rr.z - from.z) * w,
-    );
-    motion.rotation.set(
-      from.rx + (rr.rx - from.rx) * w,
-      from.ry + (rr.ry - from.ry) * w,
-      from.rz + (rr.rz - from.rz) * w,
-    );
-    const sy = from.sy + (rr.sy - from.sy) * w;
-    const sx = 1 + (1 - sy) * 0.45;
-    motion.scale.set(sx, sy, sx);
+  function useBook(kind) {
+    prefix = kind === "swords" ? "sword_" : kind === "pistols" || kind === "mark" ? "pistol_" : "fist_";
+    current = null;
+    play("idle");
   }
 
   function update(dt) {
-    if (anim.clip) {
-      anim.time += dt;
-      anim.blend = Math.min(1, anim.blend + dt / 0.06);
-      applySample(sampleClip(anim.clip, anim.time), smooth(anim.blend));
-      if (!anim.clip.loop && anim.name === "twitch" && anim.time >= anim.clip.duration) play("idle");
-    }
-    if (bones.head) {
+    mixer.update(dt);
+    const head = bones.head;
+    if (head) {
       const yaw = root.rotation.y;
-      if (yaw > 0.15) bones.head.rotation.y -= 0.62;
-      else if (yaw < -0.15) bones.head.rotation.y += 0.62;
+      const bias = yaw > 0.15 ? -0.42 : yaw < -0.15 ? 0.42 : 0;
+      if (bias) head.quaternion.multiply(_bias.setFromAxisAngle(Y_AXIS, bias));
     }
     blinkWait -= dt;
     if (blinkWait <= 0 && blinkIn <= 0) {
       blinkIn = 0.1;
-      blinkWait = 2.6 + Math.random() * 2.5;
+      blinkWait = 2.4 + Math.random() * 2.4;
     }
     if (blinkIn > 0) {
       blinkIn -= dt;
-      const shut = blinkIn > 0.04 ? 0.2 : 1;
-      for (const eye of eyePivots) eye.scale.y = shut;
+      const shut = blinkIn > 0.04 ? 0.16 : 1;
+      for (const eye of eyes) eye.scale.y = eye.userData.baseScale.y * shut;
     }
   }
 
   function flash(amount) {
     const a = Math.max(0, Math.min(1, amount));
     for (const mesh of skinned) {
-      mesh.material.color.set(mesh.userData.base);
-      if (a > 0) mesh.material.color.lerp(FLASH, a);
+      const list = mesh.userData.slots || [];
+      for (const mat of list) {
+        if (!mat || !mat.color || mat.userData.flat) continue;
+        if (!mat.userData.base) mat.userData.base = mat.color.clone();
+        mat.color.copy(mat.userData.base);
+        if (a > 0) mat.color.lerp(FLASH, a);
+      }
     }
   }
 
   function dispose() {
     root.traverse((obj) => {
-      if (obj.isMesh && obj.material && obj.material !== outlineMaterial) obj.material.dispose();
-      if (obj.userData.outlineGeo) obj.userData.outlineGeo.dispose();
+      if (!obj.isMesh) return;
+      const ownedMats = obj.userData.slots || (obj.userData.outline ? [obj.material] : []);
+      for (const mat of ownedMats) {
+        if (mat && mat !== outlineMaterial && mat !== faceOutlineMaterial) mat.dispose();
+      }
+      if (obj.geometry && obj.geometry.userData.owned) obj.geometry.dispose();
     });
-    for (const geo of owned) geo.dispose();
+    shadow.geometry.dispose();
+    shadow.material.dispose();
   }
 
   return {
-    root, motion, bones, handR: wristR,
+    root,
+    bones,
+    handR,
     get weapon() { return weapon; },
     set weapon(value) { weapon = value; },
-    useBook(next) { book = next; play("idle"); },
-    play, update, flash, dispose,
+    useBook,
+    play,
+    update,
+    flash,
+    dispose,
   };
-}
-
-function smooth(t) {
-  return t * t * (3 - 2 * t);
-}
-
-function addScuffs(torso, b, spec, part) {
-  const seed = Array.from(spec.name || "x").reduce((n, ch) => n + ch.charCodeAt(0), 7);
-  const spots = 2 + (seed % 3);
-  for (let i = 0; i < spots; i += 1) {
-    const x = (((seed * (i + 3) * 17) % 100) / 100 - 0.5) * b.shoulderW * 0.55;
-    const y = b.torsoH * (0.3 + ((seed * (i + 4)) % 40) / 100);
-    part(torso, GEO.sphere, PALETTE.ink, {
-      pos: [x, y, b.chestD * 0.52],
-      scale: [0.016 + (i % 2) * 0.008, 0.01, 0.008],
-      thickness: 0.004,
-    });
-  }
-}
-
-function mark(parent, geo, mat, opts = {}) {
-  const mesh = new THREE.Mesh(geo, mat);
-  const pos = opts.pos || [0, 0, 0];
-  const rot = opts.rot || [0, 0, 0];
-  const scale = opts.scale || [1, 1, 1];
-  mesh.position.set(pos[0], pos[1], pos[2]);
-  mesh.rotation.set(rot[0], rot[1], rot[2]);
-  mesh.scale.set(scale[0], scale[1], scale[2]);
-  parent.add(mesh);
-  return mesh;
-}
-
-function addFace(head, spec, eyePivots) {
-  const r = (BUILD[spec.build] || BUILD.sturdy).headR;
-  const spread = (spec.eyes === "wide" ? 0.34 : spec.eyes === "narrow" ? 0.24 : 0.28) * r;
-  const eyeW = (spec.eyes === "wide" ? 0.05 : spec.eyes === "narrow" ? 0.042 : 0.04) * (r / 0.21);
-  const eyeH = (spec.eyes === "narrow" ? 0.02 : spec.eyes === "wide" ? 0.032 : 0.026) * (r / 0.21);
-  const eyeY = r * 0.64;
-  const eyeZ = r * 0.7;
-  const ink = inkMat();
-  const paper = paperMat();
-  for (const sign of [1, -1]) {
-    const pivot = new THREE.Group();
-    pivot.position.set(sign * spread, eyeY, eyeZ);
-    head.add(pivot);
-    mark(pivot, GEO.sphere, paper, { scale: [eyeW * 1.55, eyeH * 1.7, 0.012] });
-    mark(pivot, GEO.sphere, ink, { pos: [0, 0, 0.008], scale: [eyeW * 0.72, eyeH * 0.85, 0.01] });
-    eyePivots.push(pivot);
-    const browH = (spec.brows === "heavy" ? 0.016 : spec.brows === "thin" ? 0.008 : 0.012) * (r / 0.21);
-    const browRot = spec.brows === "arched" ? -sign * 0.28 : spec.brows === "heavy" ? sign * 0.08 : 0;
-    mark(head, GEO.box, ink, {
-      pos: [sign * spread, eyeY + eyeH * 1.7, eyeZ + 0.004],
-      rot: [0, 0, browRot],
-      scale: [eyeW * 1.7, browH, 0.008],
-    });
-  }
-  const mouthW = (spec.mouth === "stern" ? 0.07 : spec.mouth === "smirk" ? 0.05 : 0.055) * (r / 0.21);
-  mark(head, GEO.box, ink, {
-    pos: [spec.mouth === "smirk" ? 0.01 : 0, r * 0.28, eyeZ],
-    rot: [0, 0, spec.mouth === "smirk" ? 0.22 : 0],
-    scale: [mouthW, spec.mouth === "stern" ? 0.008 : 0.012, 0.008],
-  });
-}
-
-function addHair(head, spec, color, own, part) {
-  const r = (BUILD[spec.build] || BUILD.sturdy).headR;
-  const style = spec.hairStyle;
-  if (style === "shaved") return;
-  own(loft([
-    { y: r * 0.82, rx: r * 0.5, rz: r * 0.32 },
-    { y: r * 1.02, rx: r * 0.62, rz: r * 0.4 },
-    { y: r * 1.2, rx: r * 0.36, rz: r * 0.24 },
-    { y: r * 1.3, rx: r * 0.1, rz: r * 0.08 },
-  ], 12), head, color, { pos: [0, 0.04, -r * 0.28], thickness: 0.01 });
-  if (style === "crop" || style === "sweep") {
-    part(head, GEO.sphere, color, {
-      pos: [0, r * 0.98, r * 0.28],
-      scale: [r * 0.5, r * 0.08, r * 0.1],
-      thickness: 0.008,
-    });
-  }
-  if (style === "sweep") {
-    own(loft([
-      { y: r * 0.85, rx: r * 0.2, rz: r * 0.2 },
-      { y: r * 0.7, rx: r * 0.45, rz: r * 0.28 },
-    ], 8), head, color, { pos: [r * 0.35, 0, r * 0.15] });
-  }
-  if (style === "long") {
-    own(loft([
-      { y: r * 0.7, rx: r * 0.55, rz: r * 0.22 },
-      { y: r * 0.1, rx: r * 0.42, rz: r * 0.18 },
-      { y: -r * 0.55, rx: r * 0.28, rz: r * 0.14 },
-    ], 10), head, color, { pos: [0, 0, -r * 0.35] });
-  }
-  if (style === "knot") {
-    part(head, GEO.sphere, color, {
-      pos: [0, r * 0.55, -r * 0.55],
-      scale: [r * 0.42, r * 0.38, r * 0.4],
-    });
-  }
-  if (style === "tuft") {
-    part(head, GEO.sphere, color, {
-      pos: [0, r * 1.25, 0.02],
-      scale: [0.045, 0.09, 0.04],
-    });
-    part(head, GEO.sphere, color, {
-      pos: [0.06, r * 1.12, 0],
-      scale: [0.035, 0.07, 0.03],
-    });
-  }
-}
-
-function addHat(head, spec, cloth, trim, own, part) {
-  const r = (BUILD[spec.build] || BUILD.sturdy).headR;
-  if (spec.hat === "none") return;
-  if (spec.hat === "cap" || spec.hat === "wide") {
-    const brim = spec.hat === "wide" ? r * 1.15 : r * 0.78;
-    own(loft([
-      { y: r * 1.12, rx: r * 0.48, rz: r * 0.36 },
-      { y: r * 1.28, rx: r * 0.4, rz: r * 0.3 },
-      { y: r * 1.36, rx: r * 0.14, rz: r * 0.1 },
-    ], 12), head, cloth, { thickness: 0.012 });
-    own(loft([
-      { y: r * 1.1, rx: brim * 0.25, rz: brim * 0.12 },
-      { y: r * 1.14, rx: brim, rz: brim * 0.42 },
-      { y: r * 1.18, rx: brim * 0.2, rz: brim * 0.1 },
-    ], 14), head, cloth, { thickness: 0.01 });
-  } else {
-    part(head, GEO.sphere, spec.hat === "wrap" ? trim : cloth, {
-      pos: [0, r * 0.85, 0],
-      scale: [r * 0.78, 0.03, r * 0.7],
-      thickness: 0.01,
-    });
-  }
 }

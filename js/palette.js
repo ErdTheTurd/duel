@@ -104,6 +104,33 @@ export const EYE_LABEL = {
   clay: "Clay",
 };
 
+function luminance(hex) {
+  const value = parseInt(String(hex).slice(1), 16);
+  const r = (value >> 16) & 255;
+  const g = (value >> 8) & 255;
+  const b = value & 255;
+  return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+}
+
+const SHIRT_COLORS = ["paper", "clay", "pine", "ink", "dust"];
+
+/** A shirt that sits too close to the skin reads as bare skin. */
+export function clothForSkin(skinKey, clothKey) {
+  const skin = SKIN[skinKey] || SKIN.amber;
+  const key = CLOTH[clothKey] ? clothKey : "clay";
+  if (Math.abs(luminance(skin) - luminance(CLOTH[key])) >= 0.12) return key;
+  let best = "pine";
+  let gap = -1;
+  for (const candidate of SHIRT_COLORS) {
+    const next = Math.abs(luminance(skin) - luminance(CLOTH[candidate]));
+    if (next > gap) {
+      gap = next;
+      best = candidate;
+    }
+  }
+  return best;
+}
+
 export function applyPalette(root = document.documentElement) {
   for (const [name, value] of Object.entries(PALETTE)) {
     root.style.setProperty(`--${name}`, value);

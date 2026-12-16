@@ -76,10 +76,34 @@ faceRamp.generateMipmaps = false;
 faceRamp.colorSpace = THREE.NoColorSpace;
 faceRamp.needsUpdate = true;
 
+const figureRampData = new Uint8Array([
+  150, 150, 150, 255,
+  198, 198, 198, 255,
+  255, 255, 255, 255,
+  255, 255, 255, 255,
+]);
+const figureRamp = new THREE.DataTexture(figureRampData, 4, 1);
+figureRamp.magFilter = THREE.NearestFilter;
+figureRamp.minFilter = THREE.NearestFilter;
+figureRamp.wrapS = THREE.ClampToEdgeWrapping;
+figureRamp.wrapT = THREE.ClampToEdgeWrapping;
+figureRamp.generateMipmaps = false;
+figureRamp.colorSpace = THREE.NoColorSpace;
+figureRamp.needsUpdate = true;
+
 export function makeToon(hex) {
   return new THREE.MeshToonMaterial({
     color: hex,
     gradientMap: ramp,
+    map: grit,
+  });
+}
+
+/** Body and clothes. The darkest stop stays high enough that a dark figure is still a figure. */
+export function makeFigureToon(hex) {
+  return new THREE.MeshToonMaterial({
+    color: hex,
+    gradientMap: figureRamp,
     map: grit,
   });
 }
