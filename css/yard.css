@@ -193,30 +193,40 @@ h1, h2, h3 {
 .title-screen {
   position: absolute;
   inset: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  align-items: flex-start;
-  padding: 5vh 4vw 7vh;
+  pointer-events: none;
 }
 
-.sign-col {
+.yard-sign {
+  pointer-events: auto;
+  position: absolute;
+  left: 4vw;
+  bottom: 8vh;
+  width: 240px;
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 0.55rem;
-}
-
-.sign.a { transform: rotate(-2.2deg); }
-.sign.b { transform: rotate(1.5deg); margin-left: 28px; }
-.sign.c { transform: rotate(-0.8deg); margin-left: 8px; }
-.sign-name {
-  margin: 0 0 0.7rem 0.4rem;
-  background: var(--paper);
-  border: 3px solid var(--ink);
-  padding: 0.1rem 0.45rem;
+  gap: 0.7rem;
+  padding: 1rem 1.1rem 1.15rem;
+  background: var(--bone);
+  border: 5px solid var(--ink);
+  box-shadow: 7px 7px 0 var(--ink);
   transform: rotate(-1deg);
 }
+
+.yard-sign h1 {
+  margin: 0 0 0.15rem;
+  font-family: "Rowdies", sans-serif;
+  font-size: 72px;
+  line-height: 0.85;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.yard-sign .who {
+  margin: -0.2rem 0 0.2rem;
+  font-family: "Rowdies", sans-serif;
+}
+
+.yard-sign .btn { width: 100%; }
 
 .poster, .card, .sheet {
   background: var(--bone);

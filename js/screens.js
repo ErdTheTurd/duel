@@ -103,13 +103,13 @@ export function renderTitle(root, model, actions) {
   const name = model.you?.name || "";
   root.innerHTML = `
     <div class="title-screen">
-      <h1 class="wordmark paint"><span class="ghost" aria-hidden="true">Duel</span><span>Duel</span></h1>
-      ${name ? `<p class="who sign-name">${escapeHtml(name)}</p>` : ""}
-      <div class="sign-col">
-        <button type="button" class="btn primary sign a" data-action="call">Play</button>
-        <button type="button" class="btn sign b" data-action="shape">Character</button>
-        <button type="button" class="btn sign c" data-action="rules">Settings</button>
-      </div>
+      <aside class="yard-sign">
+        <h1>Duel</h1>
+        ${name ? `<p class="who">${escapeHtml(name)}</p>` : ""}
+        <button type="button" class="btn primary" data-action="call">Play</button>
+        <button type="button" class="btn" data-action="shape">Character</button>
+        <button type="button" class="btn" data-action="rules">Settings</button>
+      </aside>
       <button type="button" class="mute" data-action="mute" aria-pressed="${model.mute}">Sound</button>
     </div>
   `;

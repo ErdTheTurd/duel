@@ -186,11 +186,11 @@ function showTitle() {
   const rivalLook = randomFigure(you.name);
   const left = spawnFigure(you, null);
   const right = spawnFigure(rivalLook, null);
-  left.root.position.set(-1.25, 0, 0.02);
-  right.root.position.set(1.25, 0, -0.02);
-  left.root.rotation.y = Math.PI / 2 - 0.48;
-  right.root.rotation.y = -Math.PI / 2 + 0.48;
-  frameCamera([0.05, 1.55, 6.35], [0, 1.18, 0]);
+  left.root.position.set(0.55, 0, 0.05);
+  right.root.position.set(2.35, 0, -0.04);
+  left.root.rotation.y = Math.PI / 2 - 0.5;
+  right.root.rotation.y = -Math.PI / 2 + 0.42;
+  frameCamera([1.7, 1.42, 6.4], [1.55, 1.05, 0]);
   renderTitle(ui, { you: app.save.you, mute: isMuted() }, {
     call: callYard,
     shape: () => openCreator("you", ""),
@@ -242,7 +242,7 @@ function openCreator(which, hint) {
   app.which = which;
   const source = which === "second" ? app.save.second : app.save.you;
   app.draft = cloneFigure(source || DEFAULT_FIGURE);
-  if (!source) app.draft.name = "";
+  if (!source) app.draft.name = "Player 1";
   app.yaw = -0.55;
   clearWorld();
   setSky("creator");
@@ -703,10 +703,10 @@ function main() {
   const shot = params.get("shot");
   if (shot === "creator") openCreator("you", "");
   else if (shot === "select") {
-    if (!app.save.you) app.save.you = { ...DEFAULT_FIGURE, name: "Mara Quill" };
+    if (!app.save.you) app.save.you = { ...DEFAULT_FIGURE, name: "Player 1" };
     openSelect();
   } else if (shot === "pistols" || shot === "swords" || shot === "fists") {
-    if (!app.save.you) app.save.you = { ...DEFAULT_FIGURE, name: "Mara Quill" };
+    if (!app.save.you) app.save.you = { ...DEFAULT_FIGURE, name: "Player 1" };
     startMatch(shot);
   } else showTitle();
   boot.hidden = true;
