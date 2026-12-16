@@ -80,8 +80,8 @@ function setupThree() {
   hemi = new THREE.HemisphereLight(PALETTE.bone, PALETTE.umber, 0.62);
   keyLight = new THREE.DirectionalLight(PALETTE.bone, 1.7);
   keyLight.position.set(2.4, 6.2, 4.8);
-  fill = new THREE.DirectionalLight(PALETTE.parchment, 0.38);
-  fill.position.set(-2.2, 2.4, 3.2);
+  fill = new THREE.DirectionalLight(PALETTE.parchment, 0.85);
+  fill.position.set(0.2, 1.8, 7);
   scene.add(hemi, keyLight, fill);
   window.addEventListener("resize", resize);
   resize();
@@ -252,7 +252,7 @@ function openCreator(which, hint) {
   figure.root.position.set(-0.15, 0, 0);
   figure.root.rotation.y = app.yaw;
   figure.useBook(bookFor("pistols"));
-  frameCamera([0.35, 1.12, 3.7], [-0.2, 0.92, 0]);
+  frameCamera([0.15, 1.22, 2.85], [-0.15, 1.12, 0]);
   renderCreator(ui, { which, draft: app.draft, hint }, creatorActions());
 }
 

@@ -22,6 +22,13 @@ export const outlineMaterial = new THREE.MeshBasicMaterial({
   side: THREE.BackSide,
 });
 
+/** Face outline does not write depth, so it cannot paint over the features. */
+export const faceOutlineMaterial = new THREE.MeshBasicMaterial({
+  color: PALETTE.ink,
+  side: THREE.BackSide,
+  depthWrite: false,
+});
+
 export const GEO = {
   box: new THREE.BoxGeometry(1, 1, 1),
   sphere: new THREE.SphereGeometry(1, 14, 12),
@@ -54,11 +61,34 @@ function makeGrit() {
 
 const grit = makeGrit();
 
+const faceRampData = new Uint8Array([
+  210, 210, 210, 255,
+  235, 235, 235, 255,
+  255, 255, 255, 255,
+  255, 255, 255, 255,
+]);
+const faceRamp = new THREE.DataTexture(faceRampData, 4, 1);
+faceRamp.magFilter = THREE.NearestFilter;
+faceRamp.minFilter = THREE.NearestFilter;
+faceRamp.wrapS = THREE.ClampToEdgeWrapping;
+faceRamp.wrapT = THREE.ClampToEdgeWrapping;
+faceRamp.generateMipmaps = false;
+faceRamp.colorSpace = THREE.NoColorSpace;
+faceRamp.needsUpdate = true;
+
 export function makeToon(hex) {
   return new THREE.MeshToonMaterial({
     color: hex,
     gradientMap: ramp,
     map: grit,
+  });
+}
+
+/** Skin on the head stays in the light bands so a face never reads as a black oval. */
+export function makeFaceToon(hex) {
+  return new THREE.MeshToonMaterial({
+    color: hex,
+    gradientMap: faceRamp,
   });
 }
 
@@ -89,12 +119,20 @@ export function addOutline(mesh, thickness = 0.036) {
     );
   }
   pos.needsUpdate = true;
-  const hull = new THREE.Mesh(geo, outlineMaterial);
+  const hull = new THREE.Mesh(geo, thickness < 0.01 ? faceOutlineMaterial : outlineMaterial);
   hull.userData.outlineGeo = geo;
   hull.renderOrder = 0;
   mesh.renderOrder = 1;
   mesh.add(hull);
   return hull;
+}
+
+export function inkMat() {
+  return new THREE.MeshBasicMaterial({ color: PALETTE.ink });
+}
+
+export function paperMat() {
+  return new THREE.MeshBasicMaterial({ color: PALETTE.paper });
 }
 
 export function basicMat(hex, opacity = 1) {
