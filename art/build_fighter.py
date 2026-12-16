@@ -236,8 +236,8 @@ def build_body():
         if best is None or best_score < 0.2:
             print("thumb miss", outward.x, best_score)
             return
-        caps, _ = extrude(bm, [best], target * 0.04, 0.8)
-        extrude(bm, caps, target * 0.045, 0.55)
+        caps, _ = extrude(bm, [best], target * 0.045, 0.85)
+        extrude(bm, caps, target * 0.05, 0.62)
 
     hand_r_center = joints["armR"][-1]
     hand_l_center = joints["armL"][-1]
@@ -378,7 +378,67 @@ def split_by_height(src, zcut):
     return body, head
 
 
-def extract_shell(src, name, pred, thickness, outward=0.012):
+def sculpt_proportions(obj):
+    """Pinch the waist, flare hips and shoulders, mark elbows, knees, wrists, ankles, boots."""
+    verts = obj.data.vertices
+    zs = [v.co.z for v in verts]
+    z0, z1 = min(zs), max(zs)
+    height = max(0.001, z1 - z0)
+    shoulder_z = sum(v.co.z for v in verts if 0.28 < abs(v.co.x) < 0.42 and v.co.z > z0 + height * 0.6) 
+    count = sum(1 for v in verts if 0.28 < abs(v.co.x) < 0.42 and v.co.z > z0 + height * 0.6)
+    shoulder_z = (shoulder_z / count) if count else z0 + height * 0.72
+    for v in verts:
+        u = (v.co.z - z0) / height
+        ax = abs(v.co.x)
+        on_arm = ax > 0.30 and u > 0.58
+        if not on_arm and 0.46 < u < 0.58:
+            pinch = math.exp(-((u - 0.51) ** 2) / 0.0035)
+            v.co.x *= 1.0 - 0.24 * pinch
+            v.co.y *= 1.0 - 0.14 * pinch
+        if not on_arm and 0.34 < u < 0.45:
+            flare = math.exp(-((u - 0.39) ** 2) / 0.0028)
+            v.co.x *= 1.0 + 0.2 * flare
+            v.co.y *= 1.0 + 0.1 * flare
+        if not on_arm and 0.66 < u < 0.76 and ax < 0.36:
+            v.co.x *= 1.14
+        if on_arm:
+            arm_t = max(0.0, min(1.0, (ax - 0.28) / 0.62))
+            if 0.32 < arm_t < 0.52:
+                v.co.y *= 1.22
+                v.co.z = shoulder_z + (v.co.z - shoulder_z) * 1.16
+            if 0.6 < arm_t < 0.78:
+                v.co.y *= 0.7
+                v.co.z = shoulder_z + (v.co.z - shoulder_z) * 0.72
+        if 0.2 < u < 0.32 and 0.06 < ax < 0.26:
+            v.co.y -= 0.025
+            v.co.x *= 1.1
+        if 0.1 < u < 0.18 and 0.05 < ax < 0.24:
+            v.co.x *= 0.78
+            v.co.y *= 0.8
+        if u < 0.11 and ax > 0.04:
+            v.co.x *= 1.18
+            v.co.y = v.co.y * 1.25 - 0.03
+    obj.data.update()
+
+
+def clean_shell(obj):
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    bm.normal_update()
+    loose = [v for v in bm.verts if not v.link_faces]
+    if loose:
+        bmesh.ops.delete(bm, geom=loose, context="VERTS")
+    boundary = [e for e in bm.edges if e.is_boundary]
+    if boundary:
+        bmesh.ops.holes_fill(bm, edges=boundary, sides=12)
+    bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
+    bm.to_mesh(obj.data)
+    bm.free()
+    for poly in obj.data.polygons:
+        poly.use_smooth = True
+
+
+def extract_shell(src, name, pred, thickness, outward=0.03):
     bm = bmesh.new()
     bm.from_mesh(src.data)
     bm.verts.ensure_lookup_table()
@@ -397,8 +457,7 @@ def extract_shell(src, name, pred, thickness, outward=0.012):
     mod.thickness = thickness
     mod.offset = 1.0
     apply_modifier(obj, mod.name)
-    for poly in obj.data.polygons:
-        poly.use_smooth = True
+    clean_shell(obj)
     return obj
 
 
@@ -597,7 +656,7 @@ def place_features(head, neck_z):
     z0, z1 = min(zs), max(zs)
     front = min(ys)
     eye_z = z0 + (z1 - z0) * 0.58
-    spread = (max(xs) - min(xs)) * 0.22
+    spread = (max(xs) - min(xs)) * 0.16
     eye_y = front - 0.012
     # Push a socket into the head so the eyes sit in the face.
     for v in verts:
@@ -636,17 +695,23 @@ def assign(obj, mat):
 def deform_co(co, kind):
     x, y, z = co.x, co.y, co.z
     ax = abs(x)
+    # Arms run along X in the rest pose. Scale their thickness, not their reach.
+    on_arm = ax > 0.34 and z > 0.85
     if kind == "lean":
+        if on_arm:
+            return Vector((math.copysign(ax * 0.97, x), y * 0.86, z + 0.008))
         if 0.82 < z < 1.42 and ax < 0.34:
-            return Vector((x * 0.74, y * 0.86, z + 0.045))
+            return Vector((x * 0.74, y * 0.86, z + 0.04))
         if z >= 1.42:
-            return Vector((x * 0.94, y * 0.96, z + 0.03))
-        return Vector((x * 0.84, y * 0.9, z + 0.02))
+            return Vector((x * 0.94, y * 0.96, z + 0.02))
+        return Vector((x * 0.86, y * 0.9, z + 0.015))
+    if on_arm:
+        return Vector((math.copysign(ax * 1.03, x), y * 1.16, z - 0.004))
     if 0.78 < z < 1.46 and ax < 0.36:
-        return Vector((x * 1.34, y * 1.16, z - 0.04))
+        return Vector((x * 1.26, y * 1.12, z - 0.03))
     if z >= 1.46:
-        return Vector((x * 1.07, y * 1.05, z - 0.01))
-    return Vector((x * 1.2, y * 1.1, z - 0.015))
+        return Vector((x * 1.06, y * 1.04, z))
+    return Vector((x * 1.14, y * 1.08, z - 0.01))
 
 
 def add_shape_keys(obj, nose=False):
@@ -1209,7 +1274,8 @@ def main():
             joints[key] = value
         else:
             joints[key] = [Vector((c.x, c.y, c.z + lift)) for c in value]
-    subdivide(cage, 2)
+    sculpt_proportions(cage)
+    subdivide(cage, 1)
     cage.name = "body"
     print("after subsurf", len(cage.data.vertices))
     body = cage
@@ -1258,16 +1324,13 @@ def main():
     )
     boots = extract_shell(body, "boots", lambda co: co.z < 0.2 and abs(co.x) > 0.04 and abs(co.x) < 0.28, 0.016, outward=0.008)
 
-    # Rolled left sleeve: bunch the jacket's left forearm (+X) up toward the elbow.
+    # A rolled cuff, not a torn sleeve: thicken the left forearm and drop the right hem a little.
     if jacket:
         for v in jacket.data.vertices:
-            if v.co.x > 0.32 and v.co.z < 1.05:
-                v.co.z += 0.14
-                v.co.x -= 0.05
-        # Longer hem on the character's right.
-        for v in jacket.data.vertices:
-            if v.co.x < -0.05 and 0.95 < v.co.z < 1.08 and abs(v.co.x) < 0.3:
-                v.co.z -= 0.04
+            if v.co.x > 0.42 and 0.9 < v.co.z < 1.2:
+                v.co.y *= 1.12
+            if -0.28 < v.co.x < -0.06 and 0.78 < v.co.z < 0.96:
+                v.co.z -= 0.02
 
     z0, z1 = info["z0"], info["z1"]
     front = info["front"]
@@ -1329,15 +1392,15 @@ def main():
     eyes = []
     for sign, tag in ((1, "L"), (-1, "R")):
         center = (sign * spread, eye_y, eye_z)
-        eyes.append(uv_sphere(f"eyeWhite{tag}", (center[0] * 0.82, center[1] - 0.02, center[2]), (0.058, 0.034, 0.046), 14))
-        eyes.append(uv_sphere(f"pupil{tag}", (center[0] * 0.82, center[1] - 0.038, center[2]), (0.024, 0.014, 0.022), 12))
+        eyes.append(uv_sphere(f"eyeWhite{tag}", (center[0], center[1] - 0.008, center[2]), (0.026, 0.014, 0.02), 12))
+        eyes.append(uv_sphere(f"pupil{tag}", (center[0], center[1] - 0.02, center[2]), (0.012, 0.008, 0.011), 10))
         eyes.append(box_feature(
             f"brow{tag}",
-            (center[0] * 0.82, center[1] - 0.02, center[2] + 0.055),
-            (0.07, 0.016, 0.016),
-            rot_z=-sign * 0.15,
+            (center[0], center[1] - 0.004, center[2] + 0.032),
+            (0.042, 0.01, 0.01),
+            rot_z=-sign * 0.12,
         ))
-    mouth = box_feature("mouth", (0.01, eye_y - 0.02, z0 + (z1 - z0) * 0.3), (0.07, 0.012, 0.014), rot_z=0.12)
+    mouth = box_feature("mouth", (0.006, eye_y - 0.006, z0 + (z1 - z0) * 0.32), (0.042, 0.008, 0.008), rot_z=0.08)
 
     # A few buttons, offset so the placket is not centered.
     buttons = []
@@ -1430,6 +1493,7 @@ def main():
                 obj.hide_set(False)
         for track in arm.animation_data.nla_tracks:
             track.mute = False
+        arm.data.pose_position = "POSE"
         export_names = [obj for obj in skinned if obj is not None]
         export_glb(arm, export_names)
         bpy.ops.wm.save_as_mainfile(filepath=BLEND_PATH)
@@ -1456,6 +1520,7 @@ def main():
         obj.hide_set(False)
     for track in arm.animation_data.nla_tracks:
         track.mute = False
+    arm.data.pose_position = "POSE"
 
     export_names = [obj for obj in skinned if obj is not None]
     export_glb(arm, export_names)

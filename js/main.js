@@ -251,7 +251,7 @@ function openCreator(which, hint) {
   figure.root.position.set(-0.15, 0, 0);
   figure.root.rotation.y = app.yaw;
   figure.useBook("pistols");
-  frameCamera([0.15, 1.22, 2.85], [-0.15, 1.12, 0]);
+  frameCamera([0.42, 1.02, 4.15], [-0.12, 0.84, 0]);
   renderCreator(ui, { which, draft: app.draft, hint }, creatorActions());
 }
 
@@ -706,7 +706,18 @@ async function main() {
   });
   const params = new URLSearchParams(location.search);
   const shot = params.get("shot");
-  if (shot === "creator") openCreator("you", "");
+  if (shot === "creator") {
+    openCreator("you", "");
+    const combo = params.get("combo");
+    const presets = {
+      "2": { skin: "deep", cloth: "dust", trim: "paper", top: "vest", legs: "shorts", hairStyle: "crop", hat: "none", hairColor: "ink", build: "broad" },
+      "3": { skin: "porcelain", cloth: "pine", trim: "clay", top: "jacket", legs: "trousers", hairStyle: "knot", hat: "wide", hairColor: "soot", build: "lean" },
+    };
+    if (presets[combo]) {
+      Object.assign(app.draft, presets[combo]);
+      rebuildCreatorFigure();
+    }
+  }
   else if (shot === "select") {
     if (!app.save.you) app.save.you = { ...DEFAULT_FIGURE, name: "Player 1" };
     openSelect();

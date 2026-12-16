@@ -2,7 +2,7 @@ import * as THREE from "../vendor/three/three.module.js";
 import { GLTFLoader } from "../vendor/three/examples/jsm/loaders/GLTFLoader.js";
 import { clone as cloneSkeleton } from "../vendor/three/examples/jsm/utils/SkeletonUtils.js";
 import { CLOTH, EYE, HAIR, PALETTE, SKIN } from "./palette.js";
-import { faceOutlineMaterial, inkMat, makeFaceToon, makeToon, outlineMaterial, paperMat } from "./materials.js";
+import { faceOutlineMaterial, inkMat, makeFaceToon, makeFigureToon, outlineMaterial, paperMat } from "./materials.js";
 
 const FLASH = new THREE.Color(PALETTE.flash);
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
@@ -25,27 +25,38 @@ function clipKey(name) {
   return bar >= 0 ? name.slice(bar + 1) : name;
 }
 
+function luminance(hex) {
+  const color = new THREE.Color(hex);
+  return color.r * 0.2126 + color.g * 0.7152 + color.b * 0.0722;
+}
+
+/** Dark skin with a dark shirt reads as one blob. Pick another palette color. */
+function contrasting(baseHex, otherHex) {
+  if (Math.abs(luminance(baseHex) - luminance(otherHex)) >= 0.16) return otherHex;
+  return luminance(baseHex) < 0.42 ? PALETTE.dust : PALETTE.pine;
+}
+
 function materialFor(meshName, slotName, spec) {
   const skin = SKIN[spec.skin] || SKIN.amber;
-  const cloth = CLOTH[spec.cloth] || CLOTH.clay;
-  const trim = CLOTH[spec.trim] || CLOTH.paper;
+  const cloth = contrasting(skin, CLOTH[spec.cloth] || CLOTH.clay);
+  const trim = contrasting(skin, CLOTH[spec.trim] || CLOTH.paper);
   const hair = HAIR[spec.hairColor] || HAIR.ink;
   if (meshName.startsWith("eyeWhite")) return markFlat(paperMat());
   if (meshName.startsWith("pupil")) return markFlat(new THREE.MeshBasicMaterial({ color: EYE[spec.eyeColor] || PALETTE.ink }));
   if (meshName.startsWith("brow") || meshName === "mouth") return markFlat(inkMat());
-  if (meshName.startsWith("hair")) return makeToon(hair);
-  if (meshName === "boots" || meshName === "acc_belt") return makeToon(PALETTE.ink);
-  if (meshName === "acc_earring") return makeToon(PALETTE.clay);
+  if (meshName.startsWith("hair")) return makeFigureToon(hair);
+  if (meshName === "boots" || meshName === "acc_belt") return makeFigureToon(PALETTE.ink);
+  if (meshName === "acc_earring") return makeFigureToon(PALETTE.clay);
   if (meshName === "hat_band" || meshName === "hat_wrap" || meshName === "top_sash" || meshName === "legs_wraps" || meshName === "acc_scarf" || meshName === "acc_wraps" || meshName.startsWith("buttons")) {
-    return makeToon(trim);
+    return makeFigureToon(trim);
   }
-  if (meshName.startsWith("hat") || meshName.startsWith("top") || meshName.startsWith("legs")) return makeToon(cloth);
+  if (meshName.startsWith("hat") || meshName.startsWith("top") || meshName.startsWith("legs")) return makeFigureToon(cloth);
   if (slotName === "Face") return makeFaceToon(skin);
-  if (slotName === "Boot") return makeToon(PALETTE.ink);
-  if (slotName === "Cloth") return makeToon(cloth);
-  if (slotName === "Trim") return makeToon(trim);
-  if (slotName === "Hair") return makeToon(hair);
-  return makeToon(skin);
+  if (slotName === "Boot") return makeFigureToon(PALETTE.ink);
+  if (slotName === "Cloth") return makeFigureToon(cloth);
+  if (slotName === "Trim") return makeFigureToon(trim);
+  if (slotName === "Hair") return makeFigureToon(hair);
+  return makeFigureToon(skin);
 }
 
 function restyle(mesh, spec) {
@@ -80,30 +91,32 @@ function bakeMorphs(mesh, weights) {
   mesh.morphTargetDictionary = undefined;
 }
 
-function addSkinnedOutline(mesh, thickness) {
+function addSkinnedOutline(mesh, thickness, soft) {
   const geo = mesh.geometry.clone();
   const pos = geo.getAttribute("position");
-  const nrm = geo.getAttribute("normal");
+  let nrm = geo.getAttribute("normal");
+  if (!nrm) {
+    geo.computeVertexNormals();
+    nrm = geo.getAttribute("normal");
+  }
   for (let i = 0; i < pos.count; i += 1) {
-    const wobble = 0.72 + ((i * 17) % 7) / 18;
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const n = Math.sin(x * 11.3 + y * 6.1 + z * 4.4) * 43758.5453;
+    const wobble = 0.58 + 0.62 * (n - Math.floor(n));
     const w = thickness * wobble;
-    pos.setXYZ(
-      i,
-      pos.getX(i) + nrm.getX(i) * w,
-      pos.getY(i) + nrm.getY(i) * w,
-      pos.getZ(i) + nrm.getZ(i) * w,
-    );
+    pos.setXYZ(i, x + nrm.getX(i) * w, y + nrm.getY(i) * w, z + nrm.getZ(i) * w);
   }
   pos.needsUpdate = true;
-  const mat = faceOutlineMaterial;
-  const skin = new THREE.SkinnedMesh(geo, mat);
+  const skin = new THREE.SkinnedMesh(geo, soft ? faceOutlineMaterial : outlineMaterial);
   skin.bind(mesh.skeleton, mesh.bindMatrix);
   skin.position.copy(mesh.position);
   skin.quaternion.copy(mesh.quaternion);
   skin.scale.copy(mesh.scale);
   skin.frustumCulled = false;
-  skin.renderOrder = 0;
-  mesh.renderOrder = 2;
+  skin.renderOrder = soft ? 1 : 0;
+  mesh.renderOrder = soft ? 3 : 2;
   skin.userData.outline = true;
   geo.userData.owned = true;
   mesh.parent.add(skin);
@@ -172,14 +185,15 @@ export function createFigure(spec) {
     obj.castShadow = false;
     obj.receiveShadow = false;
     if (!obj.visible) return;
+    const slotName = obj.material && obj.material.name;
     if (obj.isSkinnedMesh) bakeMorphs(obj, weights);
     restyle(obj, spec);
     skinned.push(obj);
     const feature = obj.name.startsWith("eye") || obj.name.startsWith("pupil") || obj.name.startsWith("brow") || obj.name === "mouth";
-    if (feature) obj.renderOrder = 3;
+    if (feature) obj.renderOrder = 4;
     if (obj.isSkinnedMesh && !feature) {
-      const thin = obj.name === "body" || obj.name.startsWith("hair") || obj.name.startsWith("hat");
-      outlines.push(addSkinnedOutline(obj, thin ? 0.005 : 0.01));
+      const facePart = slotName === "Face" || obj.name.endsWith("_2");
+      outlines.push(addSkinnedOutline(obj, facePart ? 0.008 : 0.022, facePart));
     }
     if (obj.name.startsWith("eyeWhite") || obj.name.startsWith("pupil")) eyes.push(obj);
   });
