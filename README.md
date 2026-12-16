@@ -1,78 +1,65 @@
 # Duel
 
-A one-yard duel in the browser. You build a figure, then settle it in pistols, swords, or fists. Best of three, against a stranger or a second pair of hands on the same keyboard.
+A browser duel. Make a character, then play pistols, swords, or fists. Best of 3 against the CPU, or Player 2 on the same keyboard.
 
-The look is cel-shaded: flat color in two or three bands, and a dark outline on every form. Figures are built from modular parts (head, hair, clothes, hat) in one fixed palette. Nothing here is a copied character.
+## Play locally
 
-## Play it locally
-
-The site is static. From this folder:
+From this folder:
 
 ```bash
 python3 -m http.server 8765
 ```
 
-Open `http://127.0.0.1:8765/`. Modules will not load from a `file://` URL.
+Open `http://127.0.0.1:8765/`. Do not open `index.html` as a file.
 
 ## GitHub Pages
 
-Pages is not turned on. To publish this repo:
+Pages is not enabled. To publish later:
 
-1. Push the branch you want to serve (the site lives at the repository root, including `index.html`).
-2. On GitHub, open **Settings → Pages**.
-3. Under **Build and deployment**, set **Source** to **Deploy from a branch**.
-4. Choose that branch and the folder **`/ (root)`**. Save.
+1. Push the branch you want to serve. The site is the repository root (`index.html`).
+2. On GitHub, open Settings, then Pages.
+3. Set Source to Deploy from a branch.
+4. Choose that branch and the folder `/ (root)`.
 
-A `.nojekyll` file is included so Pages serves the `vendor/` and `fonts/` paths as they are. No build step is required.
+`.nojekyll` is included so `vendor/` and `fonts/` are served as-is. There is no build step.
 
 ## Controls
 
-**The board**
+**Menu**
 
-- Call the yard, then pick The Mark, The Edge, or The Pit.
-- A stranger is the yard's own AI. Second chair is local hotseat.
-- Esc pauses a match. M toggles sound.
-- Figures are saved in this browser only (`localStorage`).
+- Play, Character, Settings.
+- Opponent is CPU or Player 2.
+- Esc pauses. M toggles sound.
+- Characters are saved in this browser (`localStorage`).
 
-**The Mark (pistols)**
+**Pistols**
 
-Wait for the word **Draw**. Fire before it and you foul the round.
+Wait for Draw. Firing before that loses the round.
 
-| | Draw |
-| --- | --- |
-| First chair | Space |
-| Second chair | Enter |
+- Player 1: Space
+- Player 2: Enter
 
-The quicker clean shot takes the round. A gap under 0.03s is a split and the mark is run again. First to two.
+First to 2 rounds. A gap under 0.03s is a tie and the round is played again.
 
-**The Edge (swords)**
+**Swords**
 
-Cuts spend wind. With no wind the swing does not leave your hand, and a parry held until the wind is gone will break. Tap parry as the blade arrives to turn it aside. A held parry only shortens the cut.
+Attacks use stamina. Blocking with no stamina fails. Block just as a hit lands to parry.
 
-| | Cut | Hew | Parry (hold) | Slip |
-| --- | --- | --- | --- | --- |
-| First chair | J | K | L | Space |
-| Second chair | F | G | H | R |
+- Player 1: J attack, K heavy, L block, Space dodge
+- Player 2: F attack, G heavy, H block, R dodge
 
-First to two rounds. A round also ends when the clock runs out, and whoever has more left takes it.
+First to 2 rounds. If time runs out, the higher health wins the round.
 
-**The Pit (fists)**
+**Fists**
 
-Same keys. Jabs are quick, kicks are heavier, and a held guard soaks jabs but suffers kicks. Empty the guard and the next clean hit breaks it. A weave has a short beat where you cannot be touched.
+Same keys. Blocking fills a guard bar. An empty guard breaks. Dodging has a short window with no hit.
 
-| | Jab | Kick | Guard (hold) | Weave |
-| --- | --- | --- | --- | --- |
-| First chair | J | K | L | Space |
-| Second chair | F | G | H | R |
+## Character
 
-## The figure
-
-Shape your figure before the first duel: build, skin, hair, face, clothes, hat, and one extra. Drag the portrait to turn it. The second chair can keep a figure of their own. A stranger is rolled from the same parts, in sets that belong together (a wide hat with a coat, wraps with a sash, and so on).
+Body, skin, hair, face, clothes, and hat. Drag to turn. Player 2 can have a separate character. The CPU uses a random character from the same parts.
 
 ## Credits
 
-- [three.js](https://github.com/mrdoob/three.js) r170, MIT. See `vendor/three/LICENSE`.
-- [Rowdies](https://fonts.google.com/specimen/Rowdies) by Jaikishan Patel, SIL Open Font License. See `fonts/LICENSE-rowdies.txt`.
-- [Literata](https://fonts.google.com/specimen/Literata) by the Literata Project Authors, SIL Open Font License. See `fonts/LICENSE-literata.txt`.
-
-Both fonts are bundled as woff2. The palette, names, and yard are original to this game.
+- three.js r170, MIT. See `vendor/three/LICENSE`.
+- Rowdies by Jaikishan Patel, SIL Open Font License. See `fonts/LICENSE-rowdies.txt`.
+- Literata by the Literata Project Authors, SIL Open Font License. See `fonts/LICENSE-literata.txt`.

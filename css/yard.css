@@ -196,7 +196,26 @@ h1, h2, h3 {
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  padding: 3vh 3vw 3.5vh;
+  align-items: flex-start;
+  padding: 5vh 4vw 7vh;
+}
+
+.sign-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.55rem;
+}
+
+.sign.a { transform: rotate(-2.2deg); }
+.sign.b { transform: rotate(1.5deg); margin-left: 28px; }
+.sign.c { transform: rotate(-0.8deg); margin-left: 8px; }
+.sign-name {
+  margin: 0 0 0.7rem 0.4rem;
+  background: var(--paper);
+  border: 3px solid var(--ink);
+  padding: 0.1rem 0.45rem;
+  transform: rotate(-1deg);
 }
 
 .poster, .card, .sheet {
@@ -289,9 +308,9 @@ h1, h2, h3 {
 
 .card p { margin: 0 0 0.6rem; flex: 1; }
 .card h3 { margin: 0; font-size: 40px; line-height: 0.9; }
-.tilt-a { transform: rotate(-0.5deg); }
-.tilt-b { transform: rotate(0.45deg); background: var(--parchment); }
-.tilt-c { transform: rotate(-0.25deg); }
+.tilt-a { transform: rotate(-1.8deg) translateY(10px); }
+.tilt-b { transform: rotate(1.3deg); background: var(--parchment); }
+.tilt-c { transform: rotate(-0.6deg) translateY(16px); }
 .card .btn { align-self: flex-start; }
 
 .mark {
@@ -396,12 +415,13 @@ h1, h2, h3 {
 .sheet {
   position: absolute;
   top: 3vh;
-  right: 3vw;
+  right: 2.4vw;
   bottom: 3vh;
   width: min(440px, 40vw);
   overflow: auto;
   padding: 0.9rem 1rem 1.2rem;
   background: var(--bone);
+  transform: rotate(0.45deg);
 }
 
 .sheet-head, .sheet-foot {
@@ -481,6 +501,8 @@ h1, h2, h3 {
   box-shadow: 5px 5px 0 var(--ink);
   padding: 0.45rem 0.6rem 0.55rem;
 }
+.plate.left { transform: rotate(-1.2deg); margin-top: 6px; }
+.plate.right { transform: rotate(0.8deg); }
 
 .plate.right { text-align: right; }
 
@@ -618,7 +640,7 @@ h1, h2, h3 {
   place-items: center;
 }
 
-.result-card { width: min(520px, 92vw); display: block; }
+.result-card { width: min(440px, 86vw); display: block; transform: rotate(-1.7deg); }
 .result-card .stack { grid-column: auto; grid-row: auto; margin-top: 0.6rem; }
 
 .pause { background: color-mix(in srgb, var(--parchment) 30%, transparent); }

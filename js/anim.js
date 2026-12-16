@@ -121,12 +121,12 @@ const pistolIdleB = {
 };
 
 const swordIdle = {
-  torso: { x: 0.06, y: 0.18 },
-  head: { x: -0.04, y: -0.1 },
-  armL: { x: -0.55, z: 0.48 },
-  elbowL: { x: -0.45 },
-  armR: { x: -1.45, z: -0.38 },
-  elbowR: { x: -0.42 },
+  torso: { x: 0.05, y: 0.1 },
+  head: { x: -0.04, y: -0.08 },
+  armL: { x: -0.45, z: 0.35 },
+  elbowL: { x: -0.4 },
+  armR: { x: -2.55, z: -0.18 },
+  elbowR: { x: -0.2 },
   legL: { x: -0.06, z: 0.07 },
   kneeL: { x: 0.1 },
   legR: { x: 0.08, z: -0.07 },

@@ -58,18 +58,18 @@ let fill;
 
 function bootFailed(message) {
   boot.hidden = false;
-  boot.innerHTML = `<p class="kicker">Hollis Yard</p><h1>Duel</h1><p>${message}</p>`;
+  boot.innerHTML = `<h1>Duel</h1><p>${message}</p>`;
 }
 
 function setupThree() {
   try {
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
   } catch (error) {
-    bootFailed("This yard needs WebGL.");
+    bootFailed("WebGL is required.");
     return false;
   }
   if (!renderer) {
-    bootFailed("This yard needs WebGL.");
+    bootFailed("WebGL is required.");
     return false;
   }
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -182,13 +182,10 @@ function showTitle() {
   setSky("title");
   app.yard = buildYard("title");
   scene.add(app.yard);
-  const you = app.save.you || { ...DEFAULT_FIGURE, name: "Unlisted" };
-  const stranger = randomFigure(you.name);
-  app.stranger = stranger;
+  const you = app.save.you || { ...DEFAULT_FIGURE, name: "" };
+  const rivalLook = randomFigure(you.name);
   const left = spawnFigure(you, null);
-  const right = spawnFigure(stranger, "swords");
-  left.useBook(bookFor("fists"));
-  right.useBook(bookFor("swords"));
+  const right = spawnFigure(rivalLook, null);
   left.root.position.set(-1.25, 0, 0.02);
   right.root.position.set(1.25, 0, -0.02);
   left.root.rotation.y = Math.PI / 2 - 0.48;
@@ -206,7 +203,7 @@ function showTitle() {
 function callYard() {
   sfx.stamp();
   if (!app.save.you) {
-    openCreator("you", "Put a name on the books before you call the yard.");
+    openCreator("you");
     return;
   }
   openSelect();
@@ -229,12 +226,13 @@ function openSelect() {
 }
 
 function openRules() {
-  const previous = ui.innerHTML;
-  const returnScreen = app.screen;
+  app.screen = "settings";
   renderRules(ui, {
-    close: () => {
-      if (returnScreen === "title") showTitle();
-      else ui.innerHTML = previous;
+    muted: isMuted(),
+    close: showTitle,
+    mute: () => {
+      onMute();
+      openRules();
     },
   });
 }
@@ -279,7 +277,7 @@ function creatorActions() {
     },
     save: () => {
       const figure = sanitizeFigure(app.draft);
-      if (!figure.name) figure.name = app.which === "you" ? "The New Hand" : "Second Chair";
+      if (!figure.name) figure.name = app.which === "you" ? "Player 1" : "Player 2";
       if (app.which === "you") app.save.you = figure;
       else app.save.second = figure;
       app.save = writeSave(app.save);
@@ -306,14 +304,16 @@ function rebuildCreatorFigure() {
 function startMatch(kind) {
   const you = app.save.you;
   if (!you) {
-    openCreator("you", "Put a name on the books before you call the yard.");
+    openCreator("you");
     return;
   }
   const hotseat = app.hotseat;
   const rival = hotseat
     ? (app.save.second || randomFigure(you.name))
     : randomFigure(you.name);
-  if (hotseat && !rival.name) rival.name = "Second Chair";
+  if (hotseat) rival.name = rival.name || "Player 2";
+  else rival.name = "CPU";
+  you.name = you.name || "Player 1";
   app.match = { kind, hotseat, you, rival };
   app.screen = "fight";
   app.paused = false;
@@ -324,10 +324,11 @@ function startMatch(kind) {
 
   const left = spawnFigure(you, kind);
   const right = spawnFigure(rival, kind);
-  const gap = kind === "pistols" ? 1.85 : kind === "swords" ? 1.45 : 1.2;
-  const camZ = kind === "pistols" ? 6.5 : kind === "swords" ? 5.5 : 4.9;
+  const gap = kind === "pistols" ? 1.85 : kind === "swords" ? 1.55 : 1.2;
   placePair(left, right, gap, 0.46);
-  frameCamera([0.2, 1.42, camZ], [0, 1.08, 0]);
+  if (kind === "swords") frameCamera([0.15, 1.9, 6.8], [0, 1.45, 0]);
+  else if (kind === "fists") frameCamera([0.1, 1.35, 5.1], [0, 1.05, 0]);
+  else frameCamera([0.2, 1.42, 6.5], [0, 1.08, 0]);
 
   const maps = {
     p1: { light: "KeyJ", heavy: "KeyK", block: "KeyL", dodge: "Space" },
@@ -465,7 +466,8 @@ function onFightEvent(event, figures) {
   if (event.type === "shot") {
     sfx.shot();
     popMuzzle(fig);
-    app.trauma = Math.max(app.trauma, 0.55);
+    puff(fig.handR, { count: 6, color: PALETTE.paper, size: 0.12, life: 0.45, up: 0.6, spread: 0.8, smoke: true });
+    app.trauma = Math.max(app.trauma, 0.7);
   }
   if (event.type === "foul") sfx.foul();
   if (event.type === "swing") {
@@ -473,10 +475,15 @@ function onFightEvent(event, figures) {
     else if (event.move === "heavy") sfx.kick();
     else sfx.jab();
     spawnSwing(fig, event.move);
+    if (app.match.kind === "swords") puff(fig.handR, { count: 4, color: PALETTE.clay, size: 0.05, life: 0.18, up: 1.2, spread: 1.4 });
   }
   if (event.type === "hit") {
     sfx.hit();
-    app.trauma = Math.max(app.trauma, event.blocked ? 0.25 : 0.7);
+    app.trauma = Math.max(app.trauma, event.blocked ? 0.35 : 1);
+    puff(fig.bones.head, { count: 7, color: PALETTE.dust, size: 0.08, life: 0.35, up: 1.4, spread: 1.6 });
+    if (!event.blocked && app.match.kind === "swords") {
+      puff(fig.bones.head, { count: 5, color: PALETTE.clay, size: 0.04, life: 0.22, up: 2.2, spread: 2.2 });
+    }
     if (app.match.kind !== "pistols" && event.amount) floatText(String(event.amount), fig, event.blocked ? "" : "bad");
   }
   if (event.type === "parry") {
@@ -487,6 +494,43 @@ function onFightEvent(event, figures) {
   if (event.type === "break") sfx.break();
   if (event.type === "ko") sfx.ko();
   if (event.type === "nowind") sfx.foul();
+}
+
+function puff(anchor, opts) {
+  const origin = new THREE.Vector3();
+  if (anchor && anchor.getWorldPosition) anchor.getWorldPosition(origin);
+  else origin.set(0, 1, 0);
+  const count = opts.count || 6;
+  for (let i = 0; i < count; i += 1) {
+    const w = (opts.size || 0.08) * (0.6 + Math.random() * 0.8);
+    const h = w * (0.6 + Math.random() * 0.7);
+    const geo = new THREE.PlaneGeometry(w, h);
+    const mat = new THREE.MeshBasicMaterial({
+      color: opts.color || PALETTE.dust,
+      transparent: true,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.copy(origin);
+    mesh.position.x += (Math.random() - 0.5) * 0.15;
+    mesh.position.y += (Math.random() - 0.5) * 0.12;
+    mesh.lookAt(camera.position);
+    scene.add(mesh);
+    app.fx.push({
+      mesh,
+      geo,
+      mat,
+      life: opts.life || 0.3,
+      max: opts.life || 0.3,
+      smoke: Boolean(opts.smoke),
+      vel: new THREE.Vector3(
+        (Math.random() - 0.5) * (opts.spread || 1),
+        0.2 + Math.random() * (opts.up || 1),
+        (Math.random() - 0.5) * (opts.spread || 1),
+      ),
+    });
+  }
 }
 
 function popMuzzle(figure) {
@@ -536,9 +580,16 @@ function updateFx(dt) {
     item.life -= dt;
     if (item.mesh) {
       const u = 1 - item.life / item.max;
-      const scale = 0.7 + u * 0.6;
-      item.mesh.scale.setScalar(scale);
-      item.mesh.material.opacity = 1 - u;
+      if (item.vel) {
+        item.mesh.position.addScaledVector(item.vel, dt);
+        item.vel.y -= (item.smoke ? 0.15 : 3.2) * dt;
+        const grow = item.smoke ? 1 + dt * 2.2 : 1;
+        item.mesh.scale.multiplyScalar(grow);
+        item.mesh.lookAt(camera.position);
+      } else {
+        item.mesh.scale.setScalar(0.7 + u * 0.6);
+      }
+      item.mesh.material.opacity = Math.max(0, 1 - u);
       item.mesh.material.transparent = true;
     }
     if (item.life <= 0) {

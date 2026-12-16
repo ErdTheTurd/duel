@@ -1,72 +1,72 @@
 import * as THREE from "../vendor/three/three.module.js";
-import { CLOTH, EYE, HAIR, PALETTE, SKIN } from "./palette.js";
-import { GEO, makeToon, outlineMaterial, taperedBox } from "./materials.js";
+import { CLOTH, HAIR, PALETTE, SKIN } from "./palette.js";
+import { GEO, addOutline, makeToon, outlineMaterial, taperedBox } from "./materials.js";
 import { sampleClip } from "./anim.js";
 
 const BUILD = {
   lean: {
-    hipY: 1.02,
-    shoulderW: 0.38,
-    waistW: 0.28,
-    chestD: 0.18,
-    waistD: 0.15,
-    torsoH: 0.52,
-    thighLen: 0.46,
-    shinLen: 0.44,
-    thighR: 0.07,
-    shinR: 0.055,
-    armLen: 0.36,
-    foreLen: 0.34,
-    armR: 0.05,
-    foreR: 0.042,
-    headR: 0.155,
-    hand: 0.92,
+    hipY: 1.0,
+    shoulderW: 0.4,
+    waistW: 0.3,
+    chestD: 0.2,
+    waistD: 0.16,
+    torsoH: 0.48,
+    thighLen: 0.42,
+    shinLen: 0.4,
+    thighR: 0.075,
+    shinR: 0.058,
+    armLen: 0.32,
+    foreLen: 0.28,
+    armR: 0.055,
+    foreR: 0.046,
+    headR: 0.2,
+    hand: 1.15,
     hipGap: 0.1,
   },
   sturdy: {
-    hipY: 0.98,
-    shoulderW: 0.5,
-    waistW: 0.34,
-    chestD: 0.22,
-    waistD: 0.18,
-    torsoH: 0.5,
-    thighLen: 0.42,
-    shinLen: 0.4,
-    thighR: 0.09,
-    shinR: 0.07,
-    armLen: 0.34,
-    foreLen: 0.3,
-    armR: 0.062,
-    foreR: 0.05,
-    headR: 0.172,
-    hand: 1.08,
-    hipGap: 0.12,
-  },
-  broad: {
-    hipY: 0.94,
-    shoulderW: 0.62,
-    waistW: 0.42,
-    chestD: 0.26,
-    waistD: 0.22,
+    hipY: 0.96,
+    shoulderW: 0.52,
+    waistW: 0.36,
+    chestD: 0.24,
+    waistD: 0.2,
     torsoH: 0.46,
     thighLen: 0.4,
     shinLen: 0.36,
-    thighR: 0.115,
+    thighR: 0.095,
+    shinR: 0.072,
+    armLen: 0.3,
+    foreLen: 0.26,
+    armR: 0.068,
+    foreR: 0.055,
+    headR: 0.22,
+    hand: 1.3,
+    hipGap: 0.12,
+  },
+  broad: {
+    hipY: 0.92,
+    shoulderW: 0.64,
+    waistW: 0.44,
+    chestD: 0.28,
+    waistD: 0.24,
+    torsoH: 0.44,
+    thighLen: 0.36,
+    shinLen: 0.34,
+    thighR: 0.12,
     shinR: 0.09,
-    armLen: 0.32,
-    foreLen: 0.28,
-    armR: 0.078,
-    foreR: 0.062,
-    headR: 0.186,
-    hand: 1.22,
+    armLen: 0.28,
+    foreLen: 0.24,
+    armR: 0.084,
+    foreR: 0.068,
+    headR: 0.24,
+    hand: 1.45,
     hipGap: 0.15,
   },
 };
 
 const FLASH = new THREE.Color(PALETTE.flash);
 
-function limb(radiusTop, radiusBottom, height) {
-  return new THREE.CylinderGeometry(radiusTop, radiusBottom, height, 8);
+function tube(radiusTop, radiusBottom, height) {
+  return new THREE.CylinderGeometry(radiusTop, radiusBottom, height, 12);
 }
 
 export function createFigure(spec) {
@@ -75,7 +75,6 @@ export function createFigure(spec) {
   const cloth = CLOTH[spec.cloth] || CLOTH.brick;
   const trim = CLOTH[spec.trim] || CLOTH.bone;
   const hairColor = HAIR[spec.hairColor] || HAIR.soot;
-  const eyeColor = EYE[spec.eyeColor] || EYE.indigo;
   const shirt = spec.top === "vest" || spec.top === "sash" ? trim : cloth;
 
   const root = new THREE.Group();
@@ -105,16 +104,18 @@ export function createFigure(spec) {
     mesh.rotation.set(rot[0], rot[1], rot[2]);
     mesh.scale.set(scale[0], scale[1], scale[2]);
     mesh.userData.base = color;
-    if (opts.outline !== false) {
-      const hull = new THREE.Mesh(geo, outlineMaterial);
-      hull.scale.setScalar(opts.shell || 1.1);
-      hull.renderOrder = 0;
-      mesh.renderOrder = 1;
-      mesh.add(hull);
-    }
+    if (opts.outline !== false) addOutline(mesh, opts.thickness ?? 0.03);
     parent.add(mesh);
     skinned.push(mesh);
     return mesh;
+  }
+
+  function ball(parent, color, radius, pos, thickness) {
+    return part(parent, GEO.sphere, color, {
+      pos,
+      scale: [radius, radius, radius],
+      thickness: thickness ?? 0.026,
+    });
   }
 
   const hips = bone(motion, "hips", 0, b.hipY, 0);
@@ -122,123 +123,86 @@ export function createFigure(spec) {
 
   const torsoGeo = taperedBox(b.shoulderW, b.waistW, b.chestD, b.waistD, b.torsoH);
   owned.push(torsoGeo);
-  part(torso, torsoGeo, shirt);
+  part(torso, torsoGeo, shirt, { thickness: 0.034 });
 
   const pelvisColor = spec.legs === "shorts" || spec.legs === "trousers" ? cloth : skin;
-  part(hips, GEO.box, pelvisColor, {
-    pos: [0, -0.02, 0],
-    scale: [b.waistW * 0.96, 0.16, b.waistD * 0.98],
-  });
+  ball(hips, pelvisColor, b.waistW * 0.42, [0, 0.02, 0]);
 
-  const neckGeo = limb(b.headR * 0.34, b.headR * 0.42, 0.08);
+  const neckGeo = tube(b.headR * 0.28, b.headR * 0.34, 0.07);
   owned.push(neckGeo);
-  part(torso, neckGeo, skin, { pos: [0, b.torsoH + 0.03, 0] });
+  part(torso, neckGeo, skin, { pos: [0, b.torsoH + 0.02, 0], thickness: 0.02 });
+
+  ball(torso, shirt, b.armR * 1.35, [-b.shoulderW * 0.42, b.torsoH - 0.02, 0]);
+  ball(torso, shirt, b.armR * 1.35, [b.shoulderW * 0.42, b.torsoH - 0.02, 0]);
+  addScuffs(torso, b, spec, part);
 
   if (spec.top === "vest") {
-    const panelY = b.torsoH * 0.56;
-    const panelZ = b.chestD * 0.42;
-    part(torso, GEO.box, cloth, {
-      pos: [-b.shoulderW * 0.2, panelY, panelZ],
-      scale: [b.shoulderW * 0.3, b.torsoH * 0.62, 0.045],
+    part(torso, GEO.sphere, cloth, {
+      pos: [-b.shoulderW * 0.16, b.torsoH * 0.55, b.chestD * 0.32],
+      scale: [b.shoulderW * 0.22, b.torsoH * 0.32, 0.06],
     });
-    part(torso, GEO.box, cloth, {
-      pos: [b.shoulderW * 0.2, panelY, panelZ],
-      scale: [b.shoulderW * 0.3, b.torsoH * 0.62, 0.045],
+    part(torso, GEO.sphere, cloth, {
+      pos: [b.shoulderW * 0.16, b.torsoH * 0.55, b.chestD * 0.32],
+      scale: [b.shoulderW * 0.22, b.torsoH * 0.32, 0.06],
     });
   }
-
   if (spec.top === "sash") {
     part(torso, GEO.box, cloth, {
-      pos: [0, b.torsoH * 0.52, b.chestD * 0.48],
-      rot: [0, 0, 0.62],
-      scale: [b.shoulderW * 0.92, 0.085, 0.05],
+      pos: [0, b.torsoH * 0.5, b.chestD * 0.42],
+      rot: [0, 0, 0.7],
+      scale: [b.shoulderW * 0.9, 0.07, 0.04],
     });
   }
-
-  if (spec.top === "jacket") {
+  if (spec.top === "jacket" || spec.top === "tunic") {
     part(torso, GEO.box, trim, {
-      pos: [0, b.torsoH * 0.97, b.chestD * 0.12],
-      scale: [b.shoulderW * 0.22, 0.04, b.chestD * 0.5],
-    });
-    part(torso, GEO.box, trim, {
-      pos: [-b.shoulderW * 0.1, b.torsoH * 0.78, b.chestD * 0.5],
-      rot: [0, 0, 0.45],
-      scale: [0.055, 0.16, 0.03],
-    });
-    part(torso, GEO.box, trim, {
-      pos: [b.shoulderW * 0.1, b.torsoH * 0.78, b.chestD * 0.5],
-      rot: [0, 0, -0.45],
-      scale: [0.055, 0.16, 0.03],
-    });
-    for (let i = 0; i < 3; i += 1) {
-      part(torso, GEO.sphere, PALETTE.bone, {
-        pos: [0.045, b.torsoH * (0.72 - i * 0.16), b.chestD * 0.52],
-        scale: [0.022, 0.022, 0.018],
-        outline: false,
-      });
-    }
-  }
-
-  if (spec.top === "tunic") {
-    part(torso, GEO.box, trim, {
-      pos: [0, b.torsoH * 0.93, 0],
-      scale: [b.shoulderW * 0.34, 0.05, b.chestD * 0.7],
+      pos: [0, b.torsoH * 0.96, b.chestD * 0.08],
+      scale: [b.shoulderW * 0.28, 0.035, b.chestD * 0.45],
+      thickness: 0.012,
     });
   }
-
   if (spec.accessory === "belt") {
     part(hips, GEO.box, PALETTE.soot, {
-      pos: [0, 0.05, 0],
-      scale: [b.waistW + 0.05, 0.055, b.waistD + 0.05],
+      pos: [0, 0.06, 0],
+      scale: [b.waistW + 0.04, 0.045, b.waistD + 0.04],
     });
-    part(hips, GEO.box, PALETTE.saffron, {
-      pos: [0, 0.05, b.waistD * 0.55],
-      scale: [0.07, 0.06, 0.03],
-      outline: false,
+    part(hips, GEO.sphere, PALETTE.saffron, {
+      pos: [0, 0.06, b.waistD * 0.55],
+      scale: [0.035, 0.03, 0.02],
+      thickness: 0.01,
     });
   }
-
   if (spec.accessory === "scarf") {
     part(torso, GEO.box, trim, {
-      pos: [0, b.torsoH - 0.01, b.chestD * 0.42],
-      scale: [b.shoulderW * 0.42, 0.06, 0.06],
+      pos: [0, b.torsoH * 0.92, b.chestD * 0.28],
+      scale: [b.shoulderW * 0.46, 0.05, 0.05],
     });
     part(torso, GEO.box, trim, {
-      pos: [0.06, b.torsoH * 0.7, b.chestD * 0.5],
-      rot: [0.15, 0, 0.08],
-      scale: [0.07, b.torsoH * 0.42, 0.035],
+      pos: [0.05, b.torsoH * 0.7, b.chestD * 0.36],
+      scale: [0.06, b.torsoH * 0.36, 0.03],
     });
   }
 
-  const head = bone(torso, "head", 0, b.torsoH + 0.06, 0);
-  const headY = b.headR * 0.78;
+  const head = bone(torso, "head", 0, b.torsoH + 0.05, 0);
+  const headY = b.headR * 0.72;
   part(head, GEO.sphere, skin, {
     pos: [0, headY, 0],
-    scale: [b.headR * 0.98, b.headR * 1.06, b.headR * 0.96],
-  });
-  part(head, GEO.box, skin, {
-    pos: [0, b.headR * 0.28, b.headR * 0.22],
-    scale: [b.headR * 1.2, b.headR * 0.62, b.headR * 0.78],
+    scale: [b.headR * 0.96, b.headR * 1.05, b.headR * 0.94],
+    thickness: 0.032,
   });
   part(head, GEO.sphere, skin, {
-    pos: [b.headR * 0.98, headY, 0],
-    scale: [0.045, 0.075, 0.04],
+    pos: [0, headY - b.headR * 0.42, b.headR * 0.18],
+    scale: [b.headR * 0.62, b.headR * 0.42, b.headR * 0.48],
+    thickness: 0.02,
   });
-  part(head, GEO.sphere, skin, {
-    pos: [-b.headR * 0.98, headY, 0],
-    scale: [0.045, 0.075, 0.04],
-  });
+  ball(head, skin, 0.045, [b.headR * 0.92, headY, 0], 0.012);
+  ball(head, skin, 0.045, [-b.headR * 0.92, headY, 0], 0.012);
 
-  addFace(head, spec, b, headY, eyeColor, part, eyePivots);
-  addHair(head, spec, b, headY, hairColor, part, owned);
+  addFace(head, spec, b, headY, part, eyePivots);
+  addHair(head, spec, b, headY, hairColor, part);
   addHat(head, spec, b, headY, cloth, trim, part, owned);
 
   if (spec.accessory === "earring") {
-    part(head, GEO.sphere, PALETTE.saffron, {
-      pos: [-b.headR * 1.08, headY - 0.04, 0.02],
-      scale: [0.028, 0.028, 0.028],
-      outline: false,
-    });
+    ball(head, PALETTE.saffron, 0.022, [-b.headR * 1.02, headY - 0.04, 0.02], 0.008);
   }
 
   const upperColor = spec.top === "jacket" || spec.top === "tunic" ? cloth : skin;
@@ -246,85 +210,65 @@ export function createFigure(spec) {
 
   function buildArm(side) {
     const sign = side === "L" ? 1 : -1;
-    const arm = bone(torso, side === "L" ? "armL" : "armR", sign * b.shoulderW * 0.46, b.torsoH - 0.03, 0);
-    const upperGeo = limb(b.armR * 0.92, b.armR, b.armLen);
+    const arm = bone(torso, side === "L" ? "armL" : "armR", sign * b.shoulderW * 0.46, b.torsoH - 0.02, 0);
+    ball(arm, upperColor, b.armR * 1.15, [0, -0.02, 0]);
+    const upperGeo = tube(b.armR * 0.95, b.armR * 0.82, b.armLen * 0.78);
     owned.push(upperGeo);
-    part(arm, upperGeo, upperColor, { pos: [0, -b.armLen / 2, 0] });
-    if (spec.top === "jacket") {
-      part(arm, GEO.sphere, cloth, {
-        pos: [0, -0.02, 0],
-        scale: [b.armR * 1.35, b.armR * 1.15, b.armR * 1.35],
-      });
-    }
+    part(arm, upperGeo, upperColor, { pos: [0, -b.armLen * 0.48, 0] });
     const elbow = bone(arm, side === "L" ? "elbowL" : "elbowR", 0, -b.armLen, 0);
-    const foreGeo = limb(b.foreR * 1.05, b.foreR * 0.9, b.foreLen);
+    ball(elbow, foreColor, b.foreR * 1.35, [0, 0, 0]);
+    const foreGeo = tube(b.foreR * 1.05, b.foreR * 0.88, b.foreLen * 0.78);
     owned.push(foreGeo);
-    part(elbow, foreGeo, foreColor, { pos: [0, -b.foreLen / 2, 0] });
+    part(elbow, foreGeo, foreColor, { pos: [0, -b.foreLen * 0.46, 0] });
     if (spec.accessory === "wraps") {
       part(elbow, GEO.box, trim, {
-        pos: [0, -b.foreLen * 0.32, 0],
-        scale: [b.foreR * 2.5, 0.04, b.foreR * 2.5],
-      });
-      part(elbow, GEO.box, trim, {
-        pos: [0, -b.foreLen * 0.62, 0],
-        scale: [b.foreR * 2.5, 0.04, b.foreR * 2.5],
-      });
-    }
-    if (spec.top === "jacket") {
-      part(elbow, GEO.box, trim, {
-        pos: [0, -b.foreLen * 0.86, 0],
-        scale: [b.foreR * 2.3, 0.045, b.foreR * 2.3],
+        pos: [0, -b.foreLen * 0.35, 0],
+        scale: [b.foreR * 2.5, 0.035, b.foreR * 2.5],
+        thickness: 0.01,
       });
     }
     const wrist = bone(elbow, side === "L" ? "wristL" : "wristR", 0, -b.foreLen, 0);
+    ball(wrist, skin, b.foreR * 1.15, [0, 0, 0]);
     buildHand(wrist, sign, skin, b, part);
     return wrist;
   }
 
-  const wristL = buildArm("L");
   const wristR = buildArm("R");
-  void wristL;
+  buildArm("L");
 
   function buildLeg(side) {
     const sign = side === "L" ? 1 : -1;
-    const leg = bone(hips, side === "L" ? "legL" : "legR", sign * b.hipGap, 0, 0);
+    const leg = bone(hips, side === "L" ? "legL" : "legR", sign * b.hipGap, -0.02, 0);
     const thighColor = spec.legs === "wraps" ? skin : cloth;
-    const thighGeo = limb(b.thighR, b.thighR * 0.82, b.thighLen);
+    ball(leg, thighColor, b.thighR * 1.05, [0, -0.02, 0]);
+    const thighGeo = tube(b.thighR, b.thighR * 0.78, b.thighLen * 0.8);
     owned.push(thighGeo);
-    part(leg, thighGeo, thighColor, { pos: [0, -b.thighLen / 2, 0] });
+    part(leg, thighGeo, thighColor, { pos: [0, -b.thighLen * 0.48, 0] });
     const knee = bone(leg, side === "L" ? "kneeL" : "kneeR", 0, -b.thighLen, 0);
-    let shinColor = skin;
-    if (spec.legs === "trousers") shinColor = cloth;
-    const shinGeo = limb(b.shinR, b.shinR * 0.78, b.shinLen);
+    const shinColor = spec.legs === "trousers" ? cloth : skin;
+    ball(knee, shinColor, b.shinR * 1.05, [0, 0, 0]);
+    const shinGeo = tube(b.shinR, b.shinR * 0.75, b.shinLen * 0.78);
     owned.push(shinGeo);
-    part(knee, shinGeo, shinColor, { pos: [0, -b.shinLen / 2, 0] });
+    part(knee, shinGeo, shinColor, { pos: [0, -b.shinLen * 0.46, 0] });
     if (spec.legs === "wraps") {
       part(knee, GEO.box, cloth, {
-        pos: [0, -b.shinLen * 0.28, 0],
-        scale: [b.shinR * 2.4, 0.045, b.shinR * 2.4],
-      });
-      part(knee, GEO.box, cloth, {
-        pos: [0, -b.shinLen * 0.55, 0],
-        scale: [b.shinR * 2.4, 0.045, b.shinR * 2.4],
-      });
-    }
-    if (spec.legs === "shorts") {
-      part(leg, GEO.box, trim, {
-        pos: [0, -b.thighLen * 0.78, 0],
-        scale: [b.thighR * 2.3, 0.045, b.thighR * 2.3],
+        pos: [0, -b.shinLen * 0.4, 0],
+        scale: [b.shinR * 2.6, 0.04, b.shinR * 2.6],
+        thickness: 0.01,
       });
     }
     const ankle = bone(knee, side === "L" ? "ankleL" : "ankleR", 0, -b.shinLen, 0);
     const ankleDrop = b.hipY - b.thighLen - b.shinLen;
-    const bootH = Math.max(0.16, ankleDrop + 0.04);
-    const bootCenter = -ankleDrop + bootH / 2;
-    part(ankle, GEO.box, PALETTE.soot, {
-      pos: [0, bootCenter - 0.01, 0.03],
-      scale: [0.13 + b.thighR * 0.35, bootH, 0.24],
+    const bootR = 0.07 + b.shinR * 0.35;
+    part(ankle, GEO.sphere, PALETTE.soot, {
+      pos: [0, -ankleDrop * 0.55, 0.04],
+      scale: [bootR * 1.15, bootR * 0.7, bootR * 1.7],
+      thickness: 0.022,
     });
-    part(ankle, GEO.box, PALETTE.umber, {
-      pos: [0, bootCenter - bootH * 0.22, 0.13],
-      scale: [0.135 + b.thighR * 0.35, bootH * 0.38, 0.1],
+    part(ankle, GEO.sphere, PALETTE.umber, {
+      pos: [0, -ankleDrop * 0.45, 0.1],
+      scale: [bootR * 0.9, bootR * 0.45, bootR * 0.7],
+      thickness: 0.014,
     });
   }
 
@@ -332,7 +276,7 @@ export function createFigure(spec) {
   buildLeg("R");
 
   const shadow = new THREE.Mesh(
-    new THREE.CircleGeometry(0.34 + b.waistW * 0.25, 20),
+    new THREE.CircleGeometry(0.32 + b.waistW * 0.28, 20),
     new THREE.MeshBasicMaterial({
       color: PALETTE.ink,
       transparent: true,
@@ -347,14 +291,7 @@ export function createFigure(spec) {
 
   let book = null;
   let weapon = null;
-  const anim = {
-    name: "",
-    time: 0,
-    clip: null,
-    blend: 1,
-    fromBones: null,
-    fromRoot: null,
-  };
+  const anim = { name: "", time: 0, clip: null, blend: 1, fromBones: null, fromRoot: null };
   let blinkIn = 0;
   let blinkWait = 1.5 + Math.random() * 2;
 
@@ -428,12 +365,12 @@ export function createFigure(spec) {
     }
     blinkWait -= dt;
     if (blinkWait <= 0 && blinkIn <= 0) {
-      blinkIn = 0.12;
-      blinkWait = 2.2 + Math.random() * 3.2;
+      blinkIn = 0.1;
+      blinkWait = 2.4 + Math.random() * 3;
     }
     if (blinkIn > 0) {
       blinkIn -= dt;
-      const shut = blinkIn > 0.05 ? 0.12 : 1;
+      const shut = blinkIn > 0.04 ? 0.2 : 1;
       for (const eye of eyePivots) eye.scale.y = shut;
     }
   }
@@ -449,6 +386,7 @@ export function createFigure(spec) {
   function dispose() {
     root.traverse((obj) => {
       if (obj.isMesh && obj.material && obj.material !== outlineMaterial) obj.material.dispose();
+      if (obj.userData.outlineGeo) obj.userData.outlineGeo.dispose();
     });
     for (const geo of owned) geo.dispose();
   }
@@ -458,12 +396,8 @@ export function createFigure(spec) {
     motion,
     bones,
     handR: wristR,
-    get weapon() {
-      return weapon;
-    },
-    set weapon(value) {
-      weapon = value;
-    },
+    get weapon() { return weapon; },
+    set weapon(value) { weapon = value; },
     useBook(next) {
       book = next;
       play("idle");
@@ -475,205 +409,178 @@ export function createFigure(spec) {
   };
 }
 
+function addScuffs(torso, b, spec, part) {
+  const seed = Array.from(spec.name || "x").reduce((n, ch) => n + ch.charCodeAt(0), 11);
+  const spots = 2 + (seed % 3);
+  for (let i = 0; i < spots; i += 1) {
+    const x = (((seed * (i + 2) * 13) % 100) / 100 - 0.5) * b.shoulderW * 0.7;
+    const y = b.torsoH * (0.25 + ((seed * (i + 5)) % 50) / 100);
+    part(torso, GEO.sphere, PALETTE.ink, {
+      pos: [x, y, b.chestD * 0.48],
+      scale: [0.018 + (i % 2) * 0.01, 0.012, 0.01],
+      thickness: 0.004,
+    });
+  }
+}
+
 function smooth(t) {
   return t * t * (3 - 2 * t);
 }
 
-function addFace(head, spec, b, headY, eyeColor, part, eyePivots) {
-  const spread = spec.eyes === "wide" ? 0.075 : spec.eyes === "narrow" ? 0.052 : 0.062;
-  const eyeScale = {
-    round: [0.042, 0.046, 0.028],
-    narrow: [0.046, 0.026, 0.026],
-    wide: [0.052, 0.048, 0.03],
-  }[spec.eyes];
-  const eyeY = headY + (spec.eyes === "wide" ? 0.02 : 0.012);
+function addFace(head, spec, b, headY, part, eyePivots) {
+  const spread = (spec.eyes === "wide" ? 0.078 : spec.eyes === "narrow" ? 0.055 : 0.066) * (b.headR / 0.2);
+  const eyeW = spec.eyes === "wide" ? 0.034 : spec.eyes === "narrow" ? 0.03 : 0.026;
+  const eyeH = spec.eyes === "narrow" ? 0.012 : spec.eyes === "wide" ? 0.02 : 0.018;
+  const eyeY = headY + 0.02;
   const eyeZ = b.headR * 0.9;
 
   for (const sign of [1, -1]) {
     const pivot = new THREE.Group();
-    pivot.position.set(sign * spread * (b.headR / 0.17), eyeY, eyeZ);
+    pivot.position.set(sign * spread, eyeY, eyeZ);
     head.add(pivot);
-    part(pivot, GEO.box, PALETTE.ink, {
-      pos: [0, 0, -0.012],
-      scale: [eyeScale[0] * 1.35, eyeScale[1] * 1.15, 0.02],
-      outline: false,
-    });
-    part(pivot, GEO.sphere, PALETTE.bone, {
-      pos: [0, 0, 0],
-      scale: eyeScale,
-      outline: false,
-    });
-    part(pivot, GEO.sphere, eyeColor, {
-      pos: [sign * 0.006, -0.004, 0.02],
-      scale: [eyeScale[0] * 0.48, eyeScale[1] * 0.5, 0.02],
-      outline: false,
-    });
     part(pivot, GEO.sphere, PALETTE.ink, {
-      pos: [sign * 0.008, -0.004, 0.032],
-      scale: [0.016, 0.018, 0.012],
-      outline: false,
+      pos: [0, 0, 0],
+      scale: [eyeW, eyeH, 0.012],
+      thickness: 0.008,
     });
     eyePivots.push(pivot);
 
-    const browY = eyeY + (spec.brows === "thin" ? 0.055 : 0.06);
-    const browThick = spec.brows === "heavy" ? 0.028 : spec.brows === "thin" ? 0.012 : 0.018;
-    const browRot = spec.brows === "arched" ? -sign * 0.35 : spec.brows === "heavy" ? sign * 0.08 : 0;
-    part(head, GEO.box, spec.hairColor ? HAIR[spec.hairColor] : PALETTE.ink, {
-      pos: [sign * spread * (b.headR / 0.17), browY, eyeZ + 0.012],
+    const browY = eyeY + (spec.brows === "thin" ? 0.045 : 0.05);
+    const browH = spec.brows === "heavy" ? 0.016 : spec.brows === "thin" ? 0.007 : 0.011;
+    const browRot = spec.brows === "arched" ? -sign * 0.4 : spec.brows === "heavy" ? sign * 0.12 : 0;
+    part(head, GEO.box, PALETTE.ink, {
+      pos: [sign * spread, browY, eyeZ],
       rot: [0, 0, browRot],
-      scale: [eyeScale[0] * 1.35, browThick, 0.02],
-      outline: false,
+      scale: [eyeW * 1.5, browH, 0.012],
+      thickness: 0.006,
     });
   }
 
-  const noseY = headY - 0.045;
-  const noseZ = b.headR * 0.98;
-  if (spec.nose === "button") {
+  const noseY = headY - 0.035;
+  const noseZ = b.headR * 0.92;
+  if (spec.nose === "broad") {
     part(head, GEO.sphere, SKIN[spec.skin], {
       pos: [0, noseY, noseZ],
-      scale: [0.035, 0.03, 0.04],
-      outline: false,
+      scale: [0.04, 0.025, 0.03],
+      thickness: 0.008,
     });
-  } else if (spec.nose === "broad") {
-    part(head, GEO.box, SKIN[spec.skin], {
-      pos: [0, noseY - 0.01, noseZ],
-      scale: [0.07, 0.045, 0.05],
-      outline: false,
+  } else if (spec.nose === "straight") {
+    part(head, GEO.sphere, SKIN[spec.skin], {
+      pos: [0, noseY, noseZ],
+      scale: [0.02, 0.04, 0.028],
+      thickness: 0.008,
     });
   } else {
-    part(head, GEO.cone, SKIN[spec.skin], {
+    part(head, GEO.sphere, SKIN[spec.skin], {
       pos: [0, noseY, noseZ],
-      rot: [Math.PI / 2, 0, 0],
-      scale: [0.028, 0.07, 0.028],
-      outline: false,
+      scale: [0.022, 0.018, 0.022],
+      thickness: 0.006,
     });
   }
 
-  const mouthY = headY - 0.11;
-  const mouthW = spec.mouth === "stern" ? 0.09 : spec.mouth === "smirk" ? 0.075 : 0.07;
-  const mouthRot = spec.mouth === "smirk" ? 0.22 : spec.mouth === "stern" ? 0 : 0;
-  const mouthX = spec.mouth === "smirk" ? 0.01 : 0;
-  part(head, GEO.box, PALETTE.wine, {
-    pos: [mouthX, mouthY, b.headR * 0.86],
+  const mouthY = headY - b.headR * 0.48;
+  const mouthW = spec.mouth === "stern" ? 0.07 : spec.mouth === "smirk" ? 0.055 : 0.05;
+  const mouthRot = spec.mouth === "smirk" ? 0.35 : spec.mouth === "stern" ? 0 : 0;
+  part(head, GEO.box, PALETTE.ink, {
+    pos: [spec.mouth === "smirk" ? 0.01 : 0, mouthY, b.headR * 0.78],
     rot: [0, 0, mouthRot],
-    scale: [mouthW, spec.mouth === "stern" ? 0.012 : 0.016, 0.018],
-    outline: false,
+    scale: [mouthW, 0.012, 0.012],
+    thickness: 0.005,
   });
 }
 
-function addHair(head, spec, b, headY, color, part, owned) {
+function addHair(head, spec, b, headY, color, part) {
   const style = spec.hairStyle;
   if (style === "shaved") return;
   const r = b.headR;
-  if (style === "crop" || style === "sweep" || style === "tuft" || style === "knot") {
-    part(head, GEO.sphere, color, {
-      pos: [0, headY + r * 0.42, -0.01],
-      scale: [r * 1.08, r * 0.62, r * 1.05],
-    });
-  }
+  part(head, GEO.sphere, color, {
+    pos: [0, headY + r * 0.38, -0.01],
+    scale: [r * 1.05, r * 0.58, r * 1.02],
+    thickness: 0.026,
+  });
   if (style === "sweep") {
-    part(head, GEO.box, color, {
-      pos: [r * 0.55, headY + r * 0.35, r * 0.15],
-      rot: [0.2, 0.2, -0.7],
-      scale: [r * 0.95, r * 0.28, r * 0.42],
+    part(head, GEO.sphere, color, {
+      pos: [r * 0.45, headY + r * 0.2, r * 0.25],
+      scale: [r * 0.55, r * 0.22, r * 0.35],
     });
   }
   if (style === "tuft") {
-    for (const [x, z, tilt] of [[-0.04, 0.02, 0.2], [0.05, 0.01, -0.15], [0, -0.02, 0]]) {
-      part(head, GEO.cone, color, {
-        pos: [x, headY + r * 1.05, z],
-        rot: [tilt, 0, x * 4],
-        scale: [0.035, 0.11, 0.035],
-      });
-    }
+    part(head, GEO.sphere, color, {
+      pos: [0, headY + r * 0.95, 0],
+      scale: [0.05, 0.09, 0.04],
+    });
+    part(head, GEO.sphere, color, {
+      pos: [0.05, headY + r * 0.85, 0.02],
+      scale: [0.04, 0.07, 0.035],
+    });
   }
   if (style === "knot") {
     part(head, GEO.sphere, color, {
-      pos: [0, headY + r * 0.15, -r * 0.95],
-      scale: [r * 0.55, r * 0.5, r * 0.5],
+      pos: [0, headY + r * 0.15, -r * 0.85],
+      scale: [r * 0.42, r * 0.4, r * 0.42],
     });
   }
   if (style === "long") {
     part(head, GEO.sphere, color, {
-      pos: [0, headY + r * 0.45, -0.02],
-      scale: [r * 1.12, r * 0.55, r * 1.08],
+      pos: [0, headY - r * 0.35, -r * 0.55],
+      scale: [r * 0.85, r * 0.9, r * 0.28],
     });
-    part(head, GEO.box, color, {
-      pos: [0, headY - r * 0.55, -r * 0.72],
-      scale: [r * 1.85, r * 2.15, r * 0.32],
+    part(head, GEO.sphere, color, {
+      pos: [r * 0.72, headY - r * 0.05, 0.02],
+      scale: [r * 0.18, r * 0.55, r * 0.22],
     });
-    part(head, GEO.box, color, {
-      pos: [r * 0.85, headY - r * 0.15, r * 0.05],
-      rot: [0, 0, 0.08],
-      scale: [r * 0.28, r * 1.3, r * 0.4],
-    });
-    part(head, GEO.box, color, {
-      pos: [-r * 0.85, headY - r * 0.15, r * 0.05],
-      rot: [0, 0, -0.08],
-      scale: [r * 0.28, r * 1.3, r * 0.4],
+    part(head, GEO.sphere, color, {
+      pos: [-r * 0.72, headY - r * 0.05, 0.02],
+      scale: [r * 0.18, r * 0.55, r * 0.22],
     });
   }
-  void owned;
 }
 
 function addHat(head, spec, b, headY, cloth, trim, part, owned) {
   const r = b.headR;
   if (spec.hat === "none") return;
   if (spec.hat === "cap") {
-    const crown = limb(r * 0.92, r * 1.02, 0.11);
+    const crown = tube(r * 0.78, r * 0.9, 0.09);
     owned.push(crown);
-    part(head, crown, cloth, { pos: [0, headY + r * 0.72, 0.01] });
-    const brim = limb(r * 1.45, r * 1.45, 0.03);
+    part(head, crown, cloth, { pos: [0, headY + r * 0.95, 0.01] });
+    const brim = tube(r * 1.05, r * 1.15, 0.03);
     owned.push(brim);
-    part(head, brim, cloth, {
-      pos: [0, headY + r * 0.58, 0.05],
-      rot: [0.18, 0, 0.04],
-    });
+    part(head, brim, cloth, { pos: [0, headY + r * 0.88, 0.05], rot: [0.22, 0, 0.04] });
   } else if (spec.hat === "wide") {
-    const crown = limb(r * 0.78, r * 0.9, 0.16);
+    const crown = tube(r * 0.62, r * 0.74, 0.12);
     owned.push(crown);
-    part(head, crown, cloth, { pos: [0, headY + r * 0.85, 0] });
-    const brim = limb(r * 2.15, r * 2.15, 0.028);
+    part(head, crown, cloth, { pos: [0, headY + r * 1.05, 0] });
+    const brim = tube(r * 1.45, r * 1.45, 0.035);
     owned.push(brim);
-    part(head, brim, cloth, { pos: [0, headY + r * 0.68, 0] });
-    part(head, GEO.box, trim, {
-      pos: [0, headY + r * 0.62, r * 0.55],
-      scale: [r * 1.4, 0.035, 0.03],
-      outline: false,
-    });
+    part(head, brim, cloth, { pos: [0, headY + r * 0.96, 0] });
   } else if (spec.hat === "band" || spec.hat === "wrap") {
-    const torus = new THREE.TorusGeometry(r * 1.02, spec.hat === "wrap" ? 0.028 : 0.016, 6, 16);
+    const torus = new THREE.TorusGeometry(r * 0.98, spec.hat === "wrap" ? 0.028 : 0.016, 6, 16);
     owned.push(torus);
     part(head, torus, spec.hat === "wrap" ? trim : cloth, {
-      pos: [0, headY + 0.01, 0],
+      pos: [0, headY + 0.02, 0],
       rot: [Math.PI / 2, 0, 0],
     });
-    if (spec.hat === "wrap") {
-      part(head, GEO.sphere, trim, {
-        pos: [r * 0.85, headY + 0.02, r * 0.45],
-        scale: [0.045, 0.04, 0.04],
-      });
-    }
   }
 }
 
 function buildHand(parent, sign, color, b, part) {
   const s = b.hand;
-  const w = 0.155 * s;
-  const h = 0.135 * s;
-  const d = 0.125 * s;
-  part(parent, GEO.box, color, {
-    pos: [0, -h * 0.55, 0.012],
-    scale: [w, h, d],
+  part(parent, GEO.sphere, color, {
+    pos: [0, -0.055 * s, 0.015],
+    scale: [0.055 * s, 0.042 * s, 0.04 * s],
+    thickness: 0.016,
   });
-  part(parent, GEO.box, color, {
-    pos: [-sign * w * 0.42, -h * 0.18, 0.03],
-    rot: [0.2, 0, sign * 0.55],
-    scale: [0.055 * s, 0.095 * s, 0.055 * s],
+  part(parent, GEO.sphere, color, {
+    pos: [-sign * 0.048 * s, -0.03 * s, 0.02],
+    rot: [0.3, 0, sign * 0.9],
+    scale: [0.022 * s, 0.036 * s, 0.02 * s],
+    thickness: 0.01,
   });
-  part(parent, GEO.box, color, {
-    pos: [0, -h * 0.2, d * 0.48],
-    scale: [w * 0.82, 0.04 * s, 0.04 * s],
-    outline: false,
-  });
+  for (const x of [-0.026, 0, 0.026]) {
+    part(parent, GEO.sphere, color, {
+      pos: [x * s, -0.1 * s, 0.02],
+      scale: [0.016 * s, 0.038 * s, 0.016 * s],
+      thickness: 0.008,
+    });
+  }
 }

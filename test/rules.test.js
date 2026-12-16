@@ -34,7 +34,7 @@ function testFoul() {
   assert.equal(snap.phase, "resolve");
   assert.equal(snap.right.wins, 1);
   assert.equal(snap.left.wins, 0);
-  assert.equal(snap.banner.title, "Foul");
+  assert.equal(snap.banner.title, "Too early!");
 }
 
 function testFasterShot() {
@@ -50,7 +50,7 @@ function testFasterShot() {
   presses.p1 = false;
   snap = stepUntil(sim, (next) => next.phase === "resolve", presses);
   assert.equal(snap.left.wins, 1);
-  assert.match(snap.banner.sub, /against/);
+  assert.equal(snap.banner.title, "Hit");
 }
 
 function testSlowShot() {

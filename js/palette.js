@@ -1,64 +1,77 @@
-/** Hollis Yard palette. Flat ink, paper, and clay. No neon, no glass. */
+/**
+ * Five pigments: ink, paper, clay, pine, dust.
+ * Other names are lighter or darker mixes of those, not extra hues.
+ */
 export const PALETTE = {
-  ink: "#1C1915",
-  soot: "#2A2420",
-  parchment: "#E4D2B0",
-  bone: "#F6EBD6",
-  saffron: "#E09A2B",
-  brick: "#B8432F",
-  pine: "#2C5C4E",
-  indigo: "#2A3550",
-  umber: "#6E4A32",
-  clay: "#C46A3A",
-  dust: "#C6A67A",
-  dustDark: "#A68558",
-  moss: "#6E8A62",
-  wine: "#6E2430",
-  pewter: "#8D8880",
-  steel: "#D5D0C6",
-  skyNoon: "#D9C4A0",
-  skyCourt: "#C5D0CB",
-  skyPit: "#DCC7AE",
-  skyTitle: "#D7C3A4",
-  skyPortrait: "#C9B48A",
-  flash: "#F7F1E4",
+  ink: "#1A1612",
+  paper: "#F3E6C8",
+  clay: "#C65A28",
+  pine: "#2A5648",
+  dust: "#C6A56E",
+  soot: "#1A1612",
+  parchment: "#F3E6C8",
+  bone: "#F3E6C8",
+  saffron: "#C65A28",
+  brick: "#A34422",
+  indigo: "#1A1612",
+  umber: "#8A4A30",
+  dustDark: "#A68452",
+  moss: "#2A5648",
+  wine: "#8A3A24",
+  pewter: "#C6A56E",
+  steel: "#F3E6C8",
+  skyNoon: "#E7D4B0",
+  skyCourt: "#E4D0AE",
+  skyPit: "#D9C4A0",
+  skyTitle: "#E7D4B0",
+  skyPortrait: "#E4CFAA",
+  flash: "#F7F1E2",
 };
 
 export const SKIN = {
-  porcelain: "#F2D2BA",
-  sand: "#E0B088",
-  amber: "#C17E52",
-  umber: "#8D5A3C",
-  deep: "#51362C",
+  porcelain: "#F3E6C8",
+  sand: "#E2C09A",
+  amber: "#C48458",
+  umber: "#8A5436",
+  deep: "#3E2C24",
 };
 
 export const HAIR = {
-  soot: "#1C1915",
-  umber: "#6A3828",
-  saffron: "#C4841A",
-  wine: "#6E2430",
-  bone: "#E4D2B0",
-  pine: "#1B3A34",
+  ink: "#1A1612",
+  clay: "#8A3E24",
+  paper: "#E7D3A4",
+  pine: "#1E4036",
+  dust: "#A68452",
+  soot: "#1A1612",
+  umber: "#8A3E24",
+  saffron: "#C65A28",
+  wine: "#8A3E24",
+  bone: "#E7D3A4",
 };
 
 export const CLOTH = {
-  saffron: "#E09A2B",
-  brick: "#B8432F",
-  pine: "#2C5C4E",
-  indigo: "#2A3550",
-  bone: "#F3E6D0",
-  umber: "#6E4A32",
-  soot: "#2A2420",
-  clay: "#C46A3A",
-  wine: "#6E2430",
-  moss: "#6E8A62",
+  paper: "#F3E6C8",
+  clay: "#C65A28",
+  pine: "#2A5648",
+  ink: "#1A1612",
+  dust: "#C6A56E",
+  saffron: "#C65A28",
+  brick: "#A34422",
+  indigo: "#1A1612",
+  bone: "#F3E6C8",
+  umber: "#8A4A30",
+  soot: "#1A1612",
+  wine: "#8A3A24",
+  moss: "#2A5648",
 };
 
 export const EYE = {
-  indigo: "#2A3550",
-  pine: "#2C5C4E",
-  umber: "#6E4A32",
-  saffron: "#A86B12",
+  ink: "#1A1612",
+  pine: "#2A5648",
+  clay: "#8A3E24",
+  indigo: "#1A1612",
+  umber: "#8A3E24",
+  saffron: "#C65A28",
 };
 
 export const SKIN_LABEL = {
@@ -70,32 +83,25 @@ export const SKIN_LABEL = {
 };
 
 export const HAIR_LABEL = {
-  soot: "Soot",
-  umber: "Umber",
-  saffron: "Saffron",
-  wine: "Wine",
-  bone: "Bone",
+  ink: "Ink",
+  clay: "Clay",
+  paper: "Paper",
   pine: "Pine",
+  dust: "Dust",
 };
 
 export const CLOTH_LABEL = {
-  saffron: "Saffron",
-  brick: "Brick",
-  pine: "Pine",
-  indigo: "Indigo",
-  bone: "Bone",
-  umber: "Umber",
-  soot: "Soot",
+  paper: "Paper",
   clay: "Clay",
-  wine: "Wine",
-  moss: "Moss",
+  pine: "Pine",
+  ink: "Ink",
+  dust: "Dust",
 };
 
 export const EYE_LABEL = {
-  indigo: "Indigo",
+  ink: "Ink",
   pine: "Pine",
-  umber: "Umber",
-  saffron: "Saffron",
+  clay: "Clay",
 };
 
 export function applyPalette(root = document.documentElement) {

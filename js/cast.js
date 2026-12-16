@@ -228,6 +228,24 @@ function oneOf(value, allowed, fallback) {
   return allowed.includes(value) ? value : fallback;
 }
 
+const CLOTH_ALIAS = {
+  paper: "paper", clay: "clay", pine: "pine", ink: "ink", dust: "dust",
+  saffron: "clay", brick: "clay", indigo: "ink", bone: "paper", umber: "dust",
+  soot: "ink", wine: "clay", moss: "pine",
+};
+const HAIR_ALIAS = {
+  ink: "ink", clay: "clay", paper: "paper", pine: "pine", dust: "dust",
+  soot: "ink", umber: "clay", saffron: "clay", wine: "clay", bone: "paper",
+};
+const EYE_ALIAS = {
+  ink: "ink", pine: "pine", clay: "clay",
+  indigo: "ink", umber: "clay", saffron: "clay",
+};
+
+function aliasColor(value, table) {
+  return table[value] || value;
+}
+
 export function sanitizeFigure(input) {
   if (!input || typeof input !== "object") return null;
   const base = DEFAULT_FIGURE;
@@ -237,16 +255,16 @@ export function sanitizeFigure(input) {
     build: oneOf(input.build, BUILDS, base.build),
     skin: oneOf(input.skin, ["porcelain", "sand", "amber", "umber", "deep"], base.skin),
     hairStyle: oneOf(input.hairStyle, HAIR_STYLES, base.hairStyle),
-    hairColor: oneOf(input.hairColor, ["soot", "umber", "saffron", "wine", "bone", "pine"], base.hairColor),
+    hairColor: oneOf(aliasColor(input.hairColor, HAIR_ALIAS), ["ink", "clay", "paper", "pine", "dust"], base.hairColor),
     eyes: oneOf(input.eyes, EYE_SHAPES, base.eyes),
     brows: oneOf(input.brows, BROWS, base.brows),
     nose: oneOf(input.nose, NOSES, base.nose),
     mouth: oneOf(input.mouth, MOUTHS, base.mouth),
-    eyeColor: oneOf(input.eyeColor, ["indigo", "pine", "umber", "saffron"], base.eyeColor),
+    eyeColor: oneOf(aliasColor(input.eyeColor, EYE_ALIAS), ["ink", "pine", "clay"], base.eyeColor),
     top: oneOf(input.top, TOPS, base.top),
     legs: oneOf(input.legs, LEGS, base.legs),
-    cloth: oneOf(input.cloth, ["saffron", "brick", "pine", "indigo", "bone", "umber", "soot", "clay", "wine", "moss"], base.cloth),
-    trim: oneOf(input.trim, ["saffron", "brick", "pine", "indigo", "bone", "umber", "soot", "clay", "wine", "moss"], base.trim),
+    cloth: oneOf(aliasColor(input.cloth, CLOTH_ALIAS), ["paper", "clay", "pine", "ink", "dust"], "clay"),
+    trim: oneOf(aliasColor(input.trim, CLOTH_ALIAS), ["paper", "clay", "pine", "ink", "dust"], "paper"),
     hat: oneOf(input.hat, HATS, base.hat),
     accessory: oneOf(input.accessory, ACCESSORIES, base.accessory),
   };

@@ -13,46 +13,46 @@ import {
 import { CLOTH, CLOTH_LABEL, EYE, EYE_LABEL, HAIR, HAIR_LABEL, SKIN, SKIN_LABEL } from "./palette.js";
 
 const BUILD_NOTE = {
-  lean: "Long limb, narrow shoulder",
-  sturdy: "The yard standard",
-  broad: "Wide through the chest",
+  lean: "Slim",
+  sturdy: "Medium",
+  broad: "Broad",
 };
 
 const HAIR_NOTE = {
-  shaved: "Shaved",
-  crop: "Crop",
-  sweep: "Side sweep",
+  shaved: "None",
+  crop: "Short",
+  sweep: "Side",
   long: "Long",
-  knot: "Knot",
-  tuft: "Tuft",
+  knot: "Bun",
+  tuft: "Spiky",
 };
 
 const TOP_NOTE = {
-  tunic: "Tunic",
+  tunic: "Shirt",
   vest: "Vest",
   jacket: "Jacket",
   sash: "Sash",
 };
 
 const LEG_NOTE = {
-  trousers: "Trousers",
+  trousers: "Pants",
   shorts: "Shorts",
   wraps: "Wraps",
 };
 
 const HAT_NOTE = {
-  none: "Bare",
-  cap: "Flat cap",
-  wide: "Wide brim",
+  none: "None",
+  cap: "Cap",
+  wide: "Wide",
   band: "Band",
-  wrap: "Wrap",
+  wrap: "Cloth",
 };
 
 const ACCESSORY_NOTE = {
   none: "None",
   scarf: "Scarf",
   belt: "Belt",
-  wraps: "Forearm wraps",
+  wraps: "Wraps",
   earring: "Earring",
 };
 
@@ -62,13 +62,13 @@ const FACE_NOTE = {
   wide: "Wide",
   straight: "Straight",
   arched: "Arched",
-  heavy: "Heavy",
+  heavy: "Thick",
   thin: "Thin",
-  button: "Button",
-  broad: "Broad",
-  neutral: "Level",
-  smirk: "Smirk",
-  stern: "Stern",
+  button: "Small",
+  broad: "Wide",
+  neutral: "Neutral",
+  smirk: "Smile",
+  stern: "Frown",
 };
 
 function choiceRow(key, values, notes, current) {
@@ -83,6 +83,12 @@ function choiceRow(key, values, notes, current) {
   `;
 }
 
+function pickSwatch(map, labels) {
+  const out = {};
+  for (const key of Object.keys(labels)) out[key] = map[key];
+  return out;
+}
+
 function swatchRow(key, map, labels, current) {
   return `
     <div class="swatches" data-key="${key}">
@@ -94,22 +100,17 @@ function swatchRow(key, map, labels, current) {
 }
 
 export function renderTitle(root, model, actions) {
-  const name = model.you ? model.you.name : "No figure on the books";
+  const name = model.you?.name || "";
   root.innerHTML = `
     <div class="title-screen">
-      <div class="poster">
-        <p class="kicker">Hollis Yard · Plate 04</p>
-        <h1 class="wordmark"><span class="ghost" aria-hidden="true">Duel</span><span>Duel</span></h1>
-        <p class="tag">Settle it in iron, steel, or skin.</p>
-        <p class="who">${escapeHtml(name)}</p>
-        <div class="stack">
-          <button type="button" class="btn primary" data-action="call">Call the yard</button>
-          <button type="button" class="btn" data-action="shape">Shape your figure</button>
-          <button type="button" class="btn" data-action="rules">Posted rules</button>
-        </div>
-        <p class="foot-note">Best of three. The yard keeps the score.</p>
+      <h1 class="wordmark paint"><span class="ghost" aria-hidden="true">Duel</span><span>Duel</span></h1>
+      ${name ? `<p class="who sign-name">${escapeHtml(name)}</p>` : ""}
+      <div class="sign-col">
+        <button type="button" class="btn primary sign a" data-action="call">Play</button>
+        <button type="button" class="btn sign b" data-action="shape">Character</button>
+        <button type="button" class="btn sign c" data-action="rules">Settings</button>
       </div>
-      <button type="button" class="mute" data-action="mute" aria-pressed="${model.mute}">${model.mute ? "Sound off" : "Sound on"}</button>
+      <button type="button" class="mute" data-action="mute" aria-pressed="${model.mute}">Sound</button>
     </div>
   `;
   bind(root, {
@@ -124,45 +125,30 @@ export function renderSelect(root, model, actions) {
   root.innerHTML = `
     <div class="select-screen">
       <header class="select-head">
-        <button type="button" class="btn tiny" data-action="back">Back</button>
-        <div>
-          <p class="kicker">Choose the yard</p>
-          <h2>Three ways to settle it</h2>
-        </div>
+        <button type="button" class="btn tiny" data-action="back">Menu</button>
+        <h2>Play</h2>
       </header>
       <div class="mode-grid">
         <article class="card tilt-a">
-          <div class="mark pistols" aria-hidden="true"><i></i><i></i></div>
-          <p class="kicker">01</p>
-          <h3>The Mark</h3>
-          <p>Pistols. Wait for the word. Draw on it, never before.</p>
-          <button type="button" class="btn primary" data-action="pistols">Step to the mark</button>
+          <h3>Pistols</h3>
+          <button type="button" class="btn primary" data-action="pistols">Play</button>
         </article>
         <article class="card tilt-b">
-          <div class="mark swords" aria-hidden="true"><i></i><i></i></div>
-          <p class="kicker">02</p>
-          <h3>The Edge</h3>
-          <p>Swords. Cut, hew, and parry. Wind is the meter.</p>
-          <button type="button" class="btn primary" data-action="swords">Draw steel</button>
+          <h3>Swords</h3>
+          <button type="button" class="btn primary" data-action="swords">Play</button>
         </article>
         <article class="card tilt-c">
-          <div class="mark fists" aria-hidden="true"><i></i><i></i></div>
-          <p class="kicker">03</p>
-          <h3>The Pit</h3>
-          <p>Fists. Jab, kick, guard, weave. Break the guard or lose it.</p>
-          <button type="button" class="btn primary" data-action="fists">Enter the pit</button>
+          <h3>Fists</h3>
+          <button type="button" class="btn primary" data-action="fists">Play</button>
         </article>
       </div>
       <div class="chair-row">
-        <p class="kicker">Across from you</p>
+        <p>Opponent</p>
         <div class="segment">
-          <button type="button" class="choice ${model.hotseat ? "" : "is-selected"}" data-action="ai" aria-pressed="${!model.hotseat}">A stranger</button>
-          <button type="button" class="choice ${model.hotseat ? "is-selected" : ""}" data-action="hot" aria-pressed="${model.hotseat}">Second chair</button>
+          <button type="button" class="choice ${model.hotseat ? "" : "is-selected"}" data-action="ai" aria-pressed="${!model.hotseat}">CPU</button>
+          <button type="button" class="choice ${model.hotseat ? "is-selected" : ""}" data-action="hot" aria-pressed="${model.hotseat}">Player 2</button>
         </div>
-        <p class="chair-note">${model.hotseat
-          ? (model.hasSecond ? "The second chair uses the figure you saved for them." : "No second figure yet. They will wear a borrowed face, or you can shape one.")
-          : "The stranger is cut from the same yard, with a look of their own."}</p>
-        <button type="button" class="btn tiny" data-action="second">Shape the second chair</button>
+        <button type="button" class="btn tiny" data-action="second">Edit Player 2</button>
       </div>
     </div>
   `;
@@ -181,23 +167,22 @@ export function renderCreator(root, model, actions) {
   const d = model.draft;
   root.innerHTML = `
     <div class="creator">
-      <p class="drag-hint">Drag the figure to turn it</p>
+        <p class="drag-hint">Drag to turn</p>
       <form class="sheet" autocomplete="off">
         <header class="sheet-head">
-          <button type="button" class="btn tiny" data-action="back">Back</button>
-          <p class="kicker">${model.which === "you" ? "Your figure" : "Second chair"}</p>
+          <button type="button" class="btn tiny" data-action="back">Menu</button>
+          <p class="kicker">${model.which === "you" ? "Player 1" : "Player 2"}</p>
         </header>
         <div class="segment chair-switch">
-          <button type="button" class="choice ${model.which === "you" ? "is-selected" : ""}" data-action="you">You</button>
-          <button type="button" class="choice ${model.which === "second" ? "is-selected" : ""}" data-action="second">Second chair</button>
+          <button type="button" class="choice ${model.which === "you" ? "is-selected" : ""}" data-action="you">Player 1</button>
+          <button type="button" class="choice ${model.which === "second" ? "is-selected" : ""}" data-action="second">Player 2</button>
         </div>
-        ${model.hint ? `<p class="hint">${escapeHtml(model.hint)}</p>` : ""}
         <label class="field">
-          <span>Name on the books</span>
-          <input name="figure-name" maxlength="22" placeholder="The New Hand" value="${escapeAttr(d.name)}" />
+          <span>Name</span>
+          <input name="figure-name" maxlength="22" placeholder="Name" value="${escapeAttr(d.name)}" />
         </label>
         <section>
-          <h3>Build</h3>
+          <h3>Body</h3>
           ${choiceRow("build", BUILDS, BUILD_NOTE, d.build)}
         </section>
         <section>
@@ -207,13 +192,13 @@ export function renderCreator(root, model, actions) {
         <section>
           <h3>Hair</h3>
           ${choiceRow("hairStyle", HAIR_STYLES, HAIR_NOTE, d.hairStyle)}
-          ${swatchRow("hairColor", HAIR, HAIR_LABEL, d.hairColor)}
+          ${swatchRow("hairColor", pickSwatch(HAIR, HAIR_LABEL), HAIR_LABEL, d.hairColor)}
         </section>
         <section>
           <h3>Face</h3>
           <p class="sub">Eyes</p>
           ${choiceRow("eyes", EYE_SHAPES, FACE_NOTE, d.eyes)}
-          ${swatchRow("eyeColor", EYE, EYE_LABEL, d.eyeColor)}
+          ${swatchRow("eyeColor", pickSwatch(EYE, EYE_LABEL), EYE_LABEL, d.eyeColor)}
           <p class="sub">Brows</p>
           ${choiceRow("brows", BROWS, FACE_NOTE, d.brows)}
           <p class="sub">Nose</p>
@@ -228,9 +213,9 @@ export function renderCreator(root, model, actions) {
           <p class="sub">Legs</p>
           ${choiceRow("legs", LEGS, LEG_NOTE, d.legs)}
           <p class="sub">Cloth</p>
-          ${swatchRow("cloth", CLOTH, CLOTH_LABEL, d.cloth)}
+          ${swatchRow("cloth", pickSwatch(CLOTH, CLOTH_LABEL), CLOTH_LABEL, d.cloth)}
           <p class="sub">Trim</p>
-          ${swatchRow("trim", CLOTH, CLOTH_LABEL, d.trim)}
+          ${swatchRow("trim", pickSwatch(CLOTH, CLOTH_LABEL), CLOTH_LABEL, d.trim)}
         </section>
         <section>
           <h3>Hat and extras</h3>
@@ -238,9 +223,8 @@ export function renderCreator(root, model, actions) {
           ${choiceRow("accessory", ACCESSORIES, ACCESSORY_NOTE, d.accessory)}
         </section>
         <footer class="sheet-foot">
-          <button type="button" class="btn" data-action="spin">Spin a look</button>
-          <button type="button" class="btn primary" data-action="save">Save the figure</button>
-          <p class="fine">Kept on this machine only.</p>
+          <button type="button" class="btn" data-action="spin">Random</button>
+          <button type="button" class="btn primary" data-action="save">Save</button>
         </footer>
       </form>
     </div>
@@ -268,52 +252,47 @@ export function renderRules(root, actions) {
     <div class="modal">
       <article class="sheet rules">
         <header class="sheet-head">
-          <p class="kicker">Posted rules</p>
-          <button type="button" class="btn tiny" data-action="close">Close</button>
+          <p class="kicker">Settings</p>
+          <button type="button" class="btn tiny" data-action="close">Menu</button>
         </header>
         <section>
-          <h3>The Mark</h3>
-          <p>Both of you wait. When the board says Draw, fire. Space for the first chair, Enter for the second. Move before the word and you foul the round. The cleaner, quicker shot takes it. A gap under three hundredths is a split and the mark is run again. First to two.</p>
+          <h3>Sound</h3>
+          <button type="button" class="btn" data-action="mute">${actions.muted ? "Sound off" : "Sound on"}</button>
         </section>
         <section>
-          <h3>The Edge</h3>
-          <p>J cuts, K hews, hold L to parry, Space slips back. The second chair uses F, G, H, and R. Cuts spend wind. With no wind, the swing will not leave your hand, and a parry held too long breaks. Tap the parry as the blade arrives to turn it aside. A held parry only shortens the cut. First to two rounds.</p>
+          <h3>Pistols</h3>
+          <p>Player 1: Space</p>
+          <p>Player 2: Enter</p>
+          <p>Wait for Draw. Too early loses the round.</p>
         </section>
         <section>
-          <h3>The Pit</h3>
-          <p>Same keys. J jabs, K kicks, hold L to guard, Space weaves. A guard soaks jabs and suffers kicks. Empty the guard and the next clean hit breaks it. Weave has a short beat where you cannot be touched. First to two rounds.</p>
+          <h3>Swords and Fists</h3>
+          <p>Player 1: J attack, K heavy, L block, Space dodge</p>
+          <p>Player 2: F attack, G heavy, H block, R dodge</p>
         </section>
         <section>
-          <h3>The yard</h3>
-          <p>Esc pauses a match. M toggles sound. Figures stay in the books of this browser. A stranger across the yard is built from the same parts as you, never from anywhere else.</p>
+          <h3>Match</h3>
+          <p>Best of 3. Esc pauses. M toggles sound.</p>
         </section>
       </article>
     </div>
   `;
-  bind(root, { close: actions.close });
+  bind(root, { close: actions.close, mute: actions.mute });
 }
 
 export function renderResult(root, model, actions) {
-  const score = `${model.wins.left} — ${model.wins.right}`;
-  let title = "Dust.";
-  let sub = "Walk it off. The board still has your mark.";
-  if (model.hotseat) {
-    title = "Settled.";
-    sub = `${model.winnerName} takes the yard.`;
-  } else if (model.youWon) {
-    title = "Settled.";
-    sub = "The yard keeps your name for the afternoon.";
-  }
+  const score = `${model.wins.left} - ${model.wins.right}`;
+  let title = "You lose";
+  if (model.hotseat) title = model.youWon ? "Player 1 wins" : "Player 2 wins";
+  else if (model.youWon) title = "You win";
   root.innerHTML = `
     <div class="result">
       <article class="poster result-card">
-        <p class="kicker">${escapeHtml(model.modeLabel)} · ${score}</p>
-        <h2 class="wordmark small"><span class="ghost" aria-hidden="true">${escapeHtml(title)}</span><span>${escapeHtml(title)}</span></h2>
-        <p class="tag">${escapeHtml(sub)}</p>
+        <p class="kicker">${escapeHtml(model.modeLabel)} ${score}</p>
+        <h2 class="wordmark small"><span>${escapeHtml(title)}</span></h2>
         <div class="stack">
-          <button type="button" class="btn primary" data-action="again">Again</button>
-          <button type="button" class="btn" data-action="modes">Another yard</button>
-          <button type="button" class="btn" data-action="leave">Leave the yard</button>
+          <button type="button" class="btn primary" data-action="again">Rematch</button>
+          <button type="button" class="btn" data-action="leave">Menu</button>
         </div>
       </article>
     </div>
@@ -359,11 +338,10 @@ export function mountHud(root, actions) {
       <button type="button" class="mute fight-mute" data-action="mute">Sound</button>
       <div class="modal pause" data-field="pause" hidden>
         <article class="poster">
-          <p class="kicker">Hold</p>
           <h2>Paused</h2>
           <div class="stack">
             <button type="button" class="btn primary" data-action="resume">Resume</button>
-            <button type="button" class="btn" data-action="quit">Leave the yard</button>
+            <button type="button" class="btn" data-action="quit">Menu</button>
           </div>
         </article>
       </div>
@@ -416,7 +394,7 @@ export function mountHud(root, actions) {
       fields.hint.textContent = text;
     },
     setMute(muted) {
-      fields.mute.textContent = muted ? "Sound off" : "Sound on";
+      fields.mute.textContent = "Sound";
       fields.mute.setAttribute("aria-pressed", String(muted));
     },
     paint(snap, paused) {
@@ -495,13 +473,13 @@ function escapeAttr(value) {
 }
 
 export const HINTS = {
-  pistols: "First chair Space to draw. Second chair Enter. Wait for Draw.",
-  swords: "J cut · K hew · L parry · Space slip. Second chair F G H R.",
-  fists: "J jab · K kick · L guard · Space weave. Second chair F G H R.",
+  pistols: "Player 1: Space. Player 2: Enter. Wait for Draw.",
+  swords: "Player 1: J attack, K heavy, L block, Space dodge. Player 2: F attack, G heavy, H block, R dodge.",
+  fists: "Player 1: J attack, K heavy, L block, Space dodge. Player 2: F attack, G heavy, H block, R dodge.",
 };
 
 export const MODE_LABEL = {
-  pistols: "The Mark",
-  swords: "The Edge",
-  fists: "The Pit",
+  pistols: "Pistols",
+  swords: "Swords",
+  fists: "Fists",
 };

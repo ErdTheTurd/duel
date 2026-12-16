@@ -41,7 +41,7 @@ export function createBrawl(opts) {
     fightT: 0,
     round: 1,
     wins: { left: 0, right: 0 },
-    banner: { title: opts.kind === "swords" ? "The Edge" : "The Pit", sub: "Round one", kind: "info" },
+    banner: { title: "Round 1", sub: "", kind: "info" },
     note: "",
     noteT: 0,
     match: false,
@@ -64,7 +64,7 @@ export function createBrawl(opts) {
     if (kit.stamina && f.stamina < move.cost) {
       f.buffer = null;
       if (f.brain === "human") {
-        say("No wind", "Let it come back.", "bad", 0.55);
+        say("No stamina", "", "bad", 0.55);
         emit({ type: "nowind", side: f.side });
       }
       return false;
@@ -193,7 +193,7 @@ export function createBrawl(opts) {
           f.stunT = 0.48;
           f.buffer = null;
           f.figure.play("hit");
-          say("Wind broken", `${f.name} had nothing left to parry.`, "bad", 0.7);
+          say("No stamina", "", "bad", 0.7);
           emit({ type: "break", side: f.side });
         }
       }
@@ -242,7 +242,7 @@ export function createBrawl(opts) {
       atk.buffer = null;
       atk.figure.play("hit");
       def.stamina = Math.min(100, def.stamina + 14);
-      say("Parry", `${def.name} turned it aside.`, "good", 0.6);
+      say("Parry", "", "good", 0.6);
       emit({ type: "parry", side: def.side });
       return;
     }
@@ -256,7 +256,7 @@ export function createBrawl(opts) {
         def.guard = 0;
         damage = move.damage;
         stun = 0.62;
-        say("Guard broke", `${def.name} is open.`, "bad", 0.7);
+        say("Guard break", "", "bad", 0.7);
         emit({ type: "break", side: def.side });
       } else {
         def.guard -= move.guardDmg;
@@ -292,7 +292,7 @@ export function createBrawl(opts) {
       right.state = "idle";
       left.figure.play("idle");
       right.figure.play("idle");
-      say("Clinch", "You dropped together. The round holds.", "info", 0.9);
+      say("Tie", "", "info", 0.9);
       emit({ type: "clinch" });
       return;
     }
@@ -306,12 +306,7 @@ export function createBrawl(opts) {
     state.phase = "ko";
     state.t = 0;
     state.koWinner = winner;
-    say(
-      state.wins[winner] >= 2 ? "Settled" : "Down",
-      `${fighters[winner].name} takes the round.`,
-      winner === "left" ? "good" : "bad",
-      1.4,
-    );
+    say("Round over", "", winner === "left" ? "good" : "bad", 1.2);
     emit({ type: "ko", side: loser });
     if (state.wins[winner] >= 2) state.match = true;
   }
@@ -320,7 +315,7 @@ export function createBrawl(opts) {
     if (state.fightT < kit.clock) return;
     if (left.hp === right.hp) {
       state.fightT = kit.clock - 8;
-      say("Still even", "The clock gives you another breath.", "info", 0.8);
+      say("Tie", "", "info", 0.8);
       return;
     }
     const winner = left.hp > right.hp ? "left" : "right";
@@ -333,7 +328,7 @@ export function createBrawl(opts) {
     state.phase = "ko";
     state.t = 0;
     state.koWinner = winner;
-    say("Time", `${fighters[winner].name} still has more left.`, winner === "left" ? "good" : "bad", 1.2);
+    say("Time", "", winner === "left" ? "good" : "bad", 1.2);
     if (state.wins[winner] >= 2) state.match = true;
     emit({ type: "ko", side: loser });
   }
@@ -359,8 +354,8 @@ export function createBrawl(opts) {
     state.t = 0;
     state.fightT = 0;
     state.banner = {
-      title: `Round ${WORD[state.round - 1] || state.round}`,
-      sub: `${state.wins.left} — ${state.wins.right}`,
+      title: `Round ${state.round}`,
+      sub: "",
       kind: "info",
     };
   }
@@ -389,7 +384,7 @@ export function createBrawl(opts) {
       if (state.t > 1.0) {
         state.phase = "fight";
         state.t = 0;
-        state.banner = { title: "Go", sub: "The yard is open.", kind: "good" };
+        state.banner = { title: "Fight!", sub: "", kind: "good" };
         state.noteT = 0.45;
       }
     } else if (state.phase === "fight") {

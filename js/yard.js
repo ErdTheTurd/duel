@@ -1,40 +1,36 @@
 import * as THREE from "../vendor/three/three.module.js";
 import { PALETTE } from "./palette.js";
-import { GEO, makeToon, outlineMaterial } from "./materials.js";
+import { GEO, addOutline, makeToon, outlineMaterial } from "./materials.js";
 
 function part(parent, geo, color, pos, scale, rot) {
   const mesh = new THREE.Mesh(geo, makeToon(color));
   mesh.position.set(pos[0], pos[1], pos[2]);
   if (scale) mesh.scale.set(scale[0], scale[1], scale[2]);
   if (rot) mesh.rotation.set(rot[0], rot[1], rot[2]);
-  const hull = new THREE.Mesh(geo, outlineMaterial);
-  hull.scale.setScalar(1.06);
-  mesh.add(hull);
+  addOutline(mesh, 0.04);
   parent.add(mesh);
   return mesh;
 }
 
-function ground(parent, color, radius = 8) {
-  const geo = new THREE.CircleGeometry(radius, 40);
+function ground(parent, color, radius = 14) {
+  const geo = new THREE.CircleGeometry(radius, 48);
   const mesh = new THREE.Mesh(geo, makeToon(color));
   mesh.rotation.x = -Math.PI / 2;
-  mesh.position.y = 0;
   parent.add(mesh);
   return geo;
 }
 
-function plankWall(parent, z, width, height, count, color) {
-  const gap = width / count;
-  for (let i = 0; i < count; i += 1) {
-    const h = height * (0.86 + ((i * 17) % 5) * 0.03);
-    part(
-      parent,
-      GEO.box,
-      color,
-      [-width / 2 + gap * (i + 0.5), h / 2, z],
-      [gap * 0.78, h, 0.12],
-    );
-  }
+function horizon(parent, color, z = -8, width = 22, height = 2.2) {
+  part(parent, GEO.box, color, [0, height * 0.45, z], [width, height, 0.4]);
+}
+
+function sun(parent, x, y, z, radius) {
+  const geo = new THREE.CircleGeometry(radius, 24);
+  const mesh = new THREE.Mesh(geo, makeToon(PALETTE.saffron));
+  mesh.position.set(x, y, z);
+  addOutline(mesh, 0.04);
+  parent.add(mesh);
+  return geo;
 }
 
 export function skyFor(kind) {
@@ -50,58 +46,55 @@ export function buildYard(kind) {
   const owned = [];
 
   if (kind === "creator") {
-    owned.push(ground(root, PALETTE.dust, 4.2));
-    part(root, GEO.box, PALETTE.indigo, [0, 1.55, -1.35], [3.4, 3.1, 0.12]);
-    part(root, GEO.box, PALETTE.saffron, [-1.55, 1.55, -1.27], [0.12, 3.1, 0.06]);
-    part(root, GEO.box, PALETTE.brick, [1.55, 0.18, -1.27], [0.18, 0.36, 0.06]);
+    owned.push(ground(root, PALETTE.dust, 6));
+    horizon(root, PALETTE.indigo, -3.2, 8, 2.6);
+    part(root, GEO.box, PALETTE.saffron, [-2.3, 1.3, -2.9], [0.16, 2.6, 0.16]);
     root.userData.owned = owned;
     return root;
   }
 
-  owned.push(ground(root, kind === "fists" ? PALETTE.dustDark : PALETTE.dust, 9));
+  owned.push(ground(root, kind === "fists" ? PALETTE.dustDark : PALETTE.dust, 16));
 
   if (kind === "pistols") {
-    part(root, GEO.box, PALETTE.umber, [-3.4, 1.3, -1.6], [2.2, 2.6, 1.4]);
-    part(root, GEO.box, PALETTE.indigo, [3.5, 1.55, -1.8], [2.4, 3.1, 1.5]);
-    part(root, GEO.box, PALETTE.soot, [-3.4, 2.15, -0.85], [1.5, 0.18, 0.18]);
-    for (const [x, y] of [[-3.7, 1.5], [-3.1, 1.5], [-3.7, 0.9], [-3.1, 0.9], [3.2, 1.7], [3.9, 1.7], [3.2, 1.0]]) {
-      part(root, GEO.box, PALETTE.ink, [x, y, -0.95], [0.28, 0.36, 0.06]);
-    }
-    const sun = new THREE.Mesh(new THREE.CircleGeometry(0.7, 20), makeToon(PALETTE.saffron));
-    sun.position.set(-2.2, 3.3, -3.2);
-    root.add(sun);
-    owned.push(sun.geometry);
-    part(root, GEO.box, PALETTE.ink, [0, 0.015, 0], [0.06, 0.02, 2.4]);
-    plankWall(root, -3.4, 10, 1.1, 14, PALETTE.umber);
+    horizon(root, PALETTE.umber, -7.2, 26, 2.15);
+    owned.push(sun(root, -2.4, 3.7, -6.5, 0.72));
+    part(root, GEO.box, PALETTE.umber, [-3.9, 1.25, -2.4], [2.1, 2.5, 1.7]);
+    part(root, GEO.box, PALETTE.ink, [3.5, 1.7, -2.7], [1.8, 3.4, 1.4]);
+    part(root, GEO.box, PALETTE.dustDark, [-3.9, 2.15, -1.45], [1.7, 0.14, 0.22]);
+    part(root, GEO.box, PALETTE.ink, [-4.2, 1.35, -1.5], [0.34, 0.46, 0.08]);
+    part(root, GEO.box, PALETTE.ink, [-3.55, 1.15, -1.48], [0.28, 0.38, 0.08]);
+    part(root, GEO.box, PALETTE.ink, [3.2, 1.85, -1.9], [0.3, 0.5, 0.08]);
+    part(root, GEO.box, PALETTE.ink, [0.15, 0.02, 0.1], [0.07, 0.02, 2.2]);
+    part(root, GEO.cylinder, PALETTE.umber, [-1.55, 0.32, 1.55], [0.22, 0.64, 0.22]);
+    part(root, GEO.box, PALETTE.dustDark, [1.7, 0.22, 1.35], [0.46, 0.44, 0.4]);
   } else if (kind === "swords") {
-    part(root, GEO.box, PALETTE.indigo, [0, 1.4, -3.1], [8.5, 2.8, 0.35]);
-    part(root, GEO.box, PALETTE.bone, [-2.4, 1.15, -2.85], [0.55, 2.3, 0.4]);
-    part(root, GEO.box, PALETTE.bone, [2.4, 1.15, -2.85], [0.55, 2.3, 0.4]);
-    part(root, GEO.box, PALETTE.brick, [0, 2.15, -2.88], [1.3, 1.6, 0.06]);
-    part(root, GEO.box, PALETTE.saffron, [0, 2.15, -2.82], [0.18, 1.45, 0.05]);
-    part(root, GEO.box, PALETTE.dustDark, [-1.15, 0.02, 0.2], [2.3, 0.03, 2.6]);
-    part(root, GEO.box, PALETTE.dustDark, [1.15, 0.02, -0.4], [2.3, 0.03, 2.2]);
+    horizon(root, PALETTE.ink, -6.4, 20, 3.05);
+    part(root, GEO.box, PALETTE.paper, [-2.85, 1.4, -4.9], [0.5, 2.8, 0.5]);
+    part(root, GEO.box, PALETTE.paper, [2.35, 1.15, -4.55], [0.62, 2.3, 0.55]);
+    part(root, GEO.box, PALETTE.brick, [0.35, 2.2, -6.1], [1.35, 1.85, 0.1]);
+    part(root, GEO.box, PALETTE.clay, [0.35, 2.2, -6.02], [0.18, 1.6, 0.06]);
+    part(root, GEO.box, PALETTE.dustDark, [-0.2, 0.03, 0.15], [3.6, 0.04, 2.8]);
+    part(root, GEO.box, PALETTE.umber, [3.4, 0.45, -3.6], [0.12, 0.9, 0.7]);
   } else if (kind === "fists") {
-    const ring = new THREE.RingGeometry(2.15, 2.45, 32);
+    horizon(root, PALETTE.ink, -6.6, 18, 2.6);
+    const ring = new THREE.RingGeometry(2.15, 2.5, 40);
     const ringMesh = new THREE.Mesh(ring, makeToon(PALETTE.umber));
     ringMesh.rotation.x = -Math.PI / 2;
-    ringMesh.position.y = 0.025;
+    ringMesh.position.y = 0.03;
+    addOutline(ringMesh, 0.03);
     root.add(ringMesh);
     owned.push(ring);
-    for (const [x, z] of [[2.3, 1.3], [-2.3, 1.3], [2.3, -1.3], [-2.3, -1.3]]) {
-      part(root, GEO.cylinder, PALETTE.soot, [x, 0.7, z], [0.08, 1.4, 0.08]);
+    for (const [x, z, h] of [[2.5, 1.2, 1.35], [-2.2, 1.45, 1.6], [2.15, -1.05, 1.25], [-2.45, -0.9, 1.5]]) {
+      part(root, GEO.cylinder, PALETTE.ink, [x, h / 2, z], [0.09, h, 0.09]);
     }
-    part(root, GEO.cylinder, PALETTE.umber, [0, 0.85, 2.3], [0.025, 4.5, 0.025], [0, 0, Math.PI / 2]);
-    part(root, GEO.cylinder, PALETTE.umber, [0, 1.15, 2.3], [0.025, 4.5, 0.025], [0, 0, Math.PI / 2]);
-    part(root, GEO.box, PALETTE.indigo, [0, 1.5, -3.3], [7, 3, 0.3]);
+    part(root, GEO.box, PALETTE.umber, [3.1, 0.22, 0.2], [0.42, 0.4, 0.38]);
+    part(root, GEO.cylinder, PALETTE.umber, [0, 0.95, 1.35], [0.03, 4.6, 0.03], [0, 0, Math.PI / 2]);
+    part(root, GEO.cylinder, PALETTE.umber, [0, 1.25, 1.35], [0.03, 4.6, 0.03], [0, 0, Math.PI / 2]);
   } else {
-    plankWall(root, -3.2, 9, 1.6, 12, PALETTE.umber);
-    part(root, GEO.box, PALETTE.brick, [-3.3, 0.55, -1.4], [0.7, 1.1, 0.7]);
-    part(root, GEO.box, PALETTE.indigo, [3.4, 0.4, -1.2], [0.9, 0.8, 0.7]);
-    const sun = new THREE.Mesh(new THREE.CircleGeometry(0.55, 18), makeToon(PALETTE.saffron));
-    sun.position.set(2.4, 3.1, -3.4);
-    root.add(sun);
-    owned.push(sun.geometry);
+    horizon(root, PALETTE.umber, -7.2, 22, 2.2);
+    owned.push(sun(root, 2.2, 3.5, -6.4, 0.62));
+    part(root, GEO.box, PALETTE.brick, [-3.2, 0.55, -1.6], [0.8, 1.1, 0.8]);
+    part(root, GEO.cylinder, PALETTE.soot, [3.1, 0.55, -1.2], [0.35, 1.1, 0.35]);
   }
 
   root.userData.owned = owned;

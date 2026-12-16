@@ -1,93 +1,81 @@
 import * as THREE from "../vendor/three/three.module.js";
 import { PALETTE } from "./palette.js";
-import { GEO, basicMat, makeToon, outlineMaterial, taperedBox } from "./materials.js";
+import { GEO, addOutline, basicMat, makeToon, outlineMaterial, taperedBox } from "./materials.js";
 
-function shell(mesh, amount = 1.1) {
-  const hull = new THREE.Mesh(mesh.geometry, outlineMaterial);
-  hull.scale.setScalar(amount);
-  hull.renderOrder = 0;
-  mesh.renderOrder = 1;
-  mesh.add(hull);
-}
-
-function toonMesh(geo, color) {
+function toonMesh(geo, color, thickness = 0.03) {
   const mesh = new THREE.Mesh(geo, makeToon(color));
   mesh.userData.base = color;
-  shell(mesh);
+  addOutline(mesh, thickness);
   return mesh;
 }
 
+/** Short pistol. Barrel points along -Y. Only used in the pistols mode. */
 export function makePistol() {
   const g = new THREE.Group();
-  const barrel = toonMesh(GEO.box, PALETTE.pewter);
-  barrel.scale.set(0.045, 0.28, 0.045);
-  barrel.position.set(0, -0.2, 0.02);
+  g.name = "pistol";
+  const barrel = toonMesh(GEO.box, PALETTE.pewter, 0.02);
+  barrel.scale.set(0.05, 0.2, 0.05);
+  barrel.position.set(0, -0.16, 0);
   g.add(barrel);
 
-  const barrelTip = toonMesh(GEO.box, PALETTE.steel);
-  barrelTip.scale.set(0.05, 0.04, 0.05);
-  barrelTip.position.set(0, -0.34, 0.02);
-  g.add(barrelTip);
-
-  const grip = toonMesh(GEO.box, PALETTE.umber);
-  grip.scale.set(0.05, 0.14, 0.07);
-  grip.position.set(0, -0.02, -0.02);
-  grip.rotation.x = 0.35;
+  const grip = toonMesh(GEO.box, PALETTE.umber, 0.018);
+  grip.scale.set(0.048, 0.13, 0.06);
+  grip.position.set(0, -0.02, -0.045);
+  grip.rotation.x = 0.7;
   g.add(grip);
 
-  const lock = toonMesh(GEO.box, PALETTE.soot);
-  lock.scale.set(0.02, 0.06, 0.04);
-  lock.position.set(0.03, -0.1, 0.02);
-  g.add(lock);
-
-  const hammer = toonMesh(GEO.box, PALETTE.ink);
-  hammer.scale.set(0.02, 0.05, 0.02);
-  hammer.position.set(0, 0.02, -0.01);
-  hammer.rotation.x = -0.6;
+  const hammer = toonMesh(GEO.box, PALETTE.ink, 0.012);
+  hammer.scale.set(0.02, 0.045, 0.02);
+  hammer.position.set(0, 0.02, -0.02);
   g.add(hammer);
 
   const muzzle = new THREE.Mesh(GEO.cone, basicMat(PALETTE.bone));
-  muzzle.scale.set(0.07, 0.12, 0.07);
-  muzzle.position.set(0, -0.42, 0.02);
+  muzzle.scale.set(0.06, 0.08, 0.06);
+  muzzle.position.set(0, -0.28, 0);
   muzzle.rotation.x = Math.PI;
   muzzle.visible = false;
   g.add(muzzle);
+  g.userData.kind = "pistol";
   g.userData.muzzle = muzzle;
-  g.userData.skinned = [barrel, barrelTip, grip, lock, hammer];
+  g.userData.skinned = [barrel, grip, hammer];
   return g;
 }
 
+/**
+ * Sword. Blade runs along -Y, away from the hand, with a crossguard.
+ * The idle pose holds this straight up so it cannot read as a gun.
+ */
 export function makeSword() {
   const g = new THREE.Group();
-  const bladeGeo = taperedBox(0.055, 0.12, 0.05, 0.085, 0.7);
-  const blade = toonMesh(bladeGeo, PALETTE.saffron);
-  blade.position.set(0, -0.14, 0.02);
+  g.name = "sword";
+  const bladeGeo = taperedBox(0.02, 0.15, 0.05, 0.065, 0.68);
+  const blade = toonMesh(bladeGeo, PALETTE.saffron, 0.028);
+  blade.position.set(0, -0.12, 0);
   blade.rotation.x = Math.PI;
   g.add(blade);
 
-  const fuller = toonMesh(GEO.box, PALETTE.indigo);
-  fuller.scale.set(0.02, 0.42, 0.02);
-  fuller.position.set(0, -0.42, 0.03);
-  g.add(fuller);
+  const guardX = toonMesh(GEO.box, PALETTE.steel, 0.02);
+  guardX.scale.set(0.46, 0.07, 0.08);
+  guardX.position.set(0, -0.1, 0);
+  g.add(guardX);
 
-  const guard = toonMesh(GEO.box, PALETTE.steel);
-  guard.scale.set(0.28, 0.035, 0.05);
-  guard.position.set(0, -0.14, 0.02);
-  g.add(guard);
+  const guardZ = toonMesh(GEO.box, PALETTE.steel, 0.02);
+  guardZ.scale.set(0.08, 0.07, 0.28);
+  guardZ.position.set(0, -0.1, 0);
+  g.add(guardZ);
 
-  const grip = toonMesh(GEO.box, PALETTE.umber);
-  grip.scale.set(0.045, 0.16, 0.045);
-  grip.position.set(0, -0.04, 0);
+  const grip = toonMesh(GEO.cylinder, PALETTE.umber, 0.018);
+  grip.scale.set(0.045, 0.14, 0.045);
+  grip.position.set(0, -0.02, 0);
   g.add(grip);
 
-  const pommel = toonMesh(GEO.sphere, PALETTE.soot);
-  pommel.scale.set(0.045, 0.04, 0.045);
-  pommel.position.set(0, 0.05, 0);
+  const pommel = toonMesh(GEO.sphere, PALETTE.soot, 0.016);
+  pommel.scale.set(0.055, 0.05, 0.055);
+  pommel.position.set(0, 0.06, 0);
   g.add(pommel);
 
-  g.position.set(0, -0.04, 0.1);
-  g.rotation.set(0.2, 0, 0.25);
-  g.userData.skinned = [blade, fuller, guard, grip, pommel];
+  g.userData.kind = "sword";
+  g.userData.skinned = [blade, guardX, guardZ, grip, pommel];
   g.userData.owned = [bladeGeo];
   return g;
 }

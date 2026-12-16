@@ -24,7 +24,7 @@ export function createPistols(opts) {
     winner: null,
     match: false,
     ended: false,
-    banner: { title: "The Mark", sub: "Round one", kind: "info" },
+    banner: { title: "Round 1", sub: "", kind: "info" },
     events: [],
   };
 
@@ -50,7 +50,7 @@ export function createPistols(opts) {
     right.time = null;
     state.winner = null;
     state.reason = "";
-    state.banner = { title: "Hold", sub: "Wait for the word", kind: "hold" };
+    state.banner = { title: "Wait", sub: "", kind: "hold" };
     left.figure.play("idle");
     right.figure.play("idle");
     hideGuns();
@@ -60,7 +60,7 @@ export function createPistols(opts) {
     state.phase = "live";
     state.liveT = 0;
     state.t = 0;
-    state.banner = { title: "Draw", sub: "Now", kind: "good" };
+    state.banner = { title: "Draw!", sub: "", kind: "good" };
     emit({ type: "draw" });
   }
 
@@ -81,10 +81,9 @@ export function createPistols(opts) {
     if (fig.weapon) fig.weapon.visible = true;
     fig.play("foul");
     const other = side === "left" ? "right" : "left";
-    const name = side === "left" ? left.name : right.name;
     award(other, "foul", {
-      title: "Foul",
-      sub: `${name} moved on the hold.`,
+      title: "Too early!",
+      sub: "",
       kind: "bad",
     });
     emit({ type: "foul", side });
@@ -106,8 +105,8 @@ export function createPistols(opts) {
     const gap = Math.abs(left.time - right.time);
     if (gap < 0.03) {
       award(null, "split", {
-        title: "Split",
-        sub: "Too close. The mark is run again.",
+        title: "Tie",
+        sub: "",
         kind: "info",
       });
       return;
@@ -119,10 +118,9 @@ export function createPistols(opts) {
     loserFig.play("hit");
     loserState.flash = 1;
     emit({ type: "hit", side: loser, amount: 1 });
-    const who = winner === "left" ? left : right;
     award(winner, "shot", {
-      title: `${who.name} takes it`,
-      sub: `${fmt(left.time)} against ${fmt(right.time)}`,
+      title: "Hit",
+      sub: "",
       kind: winner === "left" ? "good" : "bad",
     });
   }
@@ -149,7 +147,7 @@ export function createPistols(opts) {
         state.phase = "between";
         state.t = 0;
         state.reason = "split";
-        state.banner = { title: "Double foul", sub: "Both jumped. Run it again.", kind: "bad" };
+        state.banner = { title: "Too early!", sub: "", kind: "bad" };
         emit({ type: "foul", side: "both" });
       } else if (p1) foul("left");
       else if (p2) foul("right");
@@ -176,8 +174,8 @@ export function createPistols(opts) {
           state.phase = "between";
           state.t = 0;
           state.banner = {
-            title: `Round ${WORD[state.round - 1] || state.round}`,
-            sub: `${state.wins.left} — ${state.wins.right}`,
+            title: `Round ${state.round}`,
+            sub: "",
             kind: "info",
           };
         }
