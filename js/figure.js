@@ -1,7 +1,7 @@
 import * as THREE from "../vendor/three/three.module.js";
 import { GLTFLoader } from "../vendor/three/examples/jsm/loaders/GLTFLoader.js";
 import { clone as cloneSkeleton } from "../vendor/three/examples/jsm/utils/SkeletonUtils.js";
-import { CLOTH, EYE, HAIR, PALETTE, SKIN } from "./palette.js";
+import { CLOTH, EYE, HAIR, PALETTE, SKIN, clothForSkin } from "./palette.js";
 import { faceOutlineMaterial, inkMat, makeFaceToon, makeFigureToon, outlineMaterial, paperMat } from "./materials.js";
 
 const FLASH = new THREE.Color(PALETTE.flash);
@@ -25,26 +25,16 @@ function clipKey(name) {
   return bar >= 0 ? name.slice(bar + 1) : name;
 }
 
-function luminance(hex) {
-  const color = new THREE.Color(hex);
-  return color.r * 0.2126 + color.g * 0.7152 + color.b * 0.0722;
-}
-
-/** Dark skin with a dark shirt reads as one blob. Pick another palette color. */
-function contrasting(baseHex, otherHex) {
-  if (Math.abs(luminance(baseHex) - luminance(otherHex)) >= 0.16) return otherHex;
-  return luminance(baseHex) < 0.42 ? PALETTE.dust : PALETTE.pine;
-}
-
 function materialFor(meshName, slotName, spec) {
   const skin = SKIN[spec.skin] || SKIN.amber;
-  const cloth = contrasting(skin, CLOTH[spec.cloth] || CLOTH.clay);
-  const trim = contrasting(skin, CLOTH[spec.trim] || CLOTH.paper);
+  const cloth = CLOTH[clothForSkin(spec.skin, spec.cloth)] || CLOTH.clay;
+  const trim = CLOTH[spec.trim] || CLOTH.paper;
   const hair = HAIR[spec.hairColor] || HAIR.ink;
   if (meshName.startsWith("eyeWhite")) return markFlat(paperMat());
   if (meshName.startsWith("pupil")) return markFlat(new THREE.MeshBasicMaterial({ color: EYE[spec.eyeColor] || PALETTE.ink }));
   if (meshName.startsWith("brow") || meshName === "mouth") return markFlat(inkMat());
   if (meshName.startsWith("hair")) return makeFigureToon(hair);
+  if (meshName === "collar") return makeFigureToon(cloth);
   if (meshName === "boots" || meshName === "acc_belt") return makeFigureToon(PALETTE.ink);
   if (meshName === "acc_earring") return makeFigureToon(PALETTE.clay);
   if (meshName === "hat_band" || meshName === "hat_wrap" || meshName === "top_sash" || meshName === "legs_wraps" || meshName === "acc_scarf" || meshName === "acc_wraps" || meshName.startsWith("buttons")) {
@@ -145,6 +135,7 @@ function gripOn(hand, elbow) {
   x.normalize();
   const z = new THREE.Vector3().crossVectors(x, y).normalize();
   grip.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
+  grip.position.set(0, -0.055, 0.012);
   return grip;
 }
 
@@ -152,7 +143,14 @@ function wanted(spec) {
   const names = new Set(["body", "boots", "mouth", "eyeWhiteL", "eyeWhiteR", "pupilL", "pupilR", "browL", "browR"]);
   if (spec.hairStyle && spec.hairStyle !== "shaved") names.add(`hair_${spec.hairStyle}`);
   if (spec.hat && spec.hat !== "none") names.add(`hat_${spec.hat}`);
-  if (spec.top) names.add(`top_${spec.top}`);
+  if (spec.top === "sash") {
+    names.add("top_tunic");
+    names.add("top_sash");
+    names.add("collar");
+  } else if (spec.top) {
+    names.add(`top_${spec.top}`);
+    if (spec.top !== "sash") names.add("collar");
+  }
   if (spec.legs) names.add(`legs_${spec.legs}`);
   if (spec.accessory && spec.accessory !== "none") names.add(`acc_${spec.accessory}`);
   if (spec.top === "tunic" || spec.top === "jacket" || spec.top === "vest") {

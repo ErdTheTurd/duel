@@ -220,24 +220,25 @@ def build_body():
 
     def add_thumb(hand_caps, outward):
         origin = sum((face_center(f) for f in hand_caps), Vector()) / len(hand_caps)
-        target = (outward * 0.15 + Vector((0, -1, 0.15))).normalized()
+        target = (outward * 0.35 + Vector((0, -1, -0.15))).normalized()
         bm.faces.ensure_lookup_table()
         bm.normal_update()
         best = None
         best_score = -1e9
         for f in bm.faces:
             c = face_center(f)
-            if (c - origin).length > 0.09:
+            if (c - origin).length > 0.16:
                 continue
             score = f.normal.dot(target)
             if score > best_score:
                 best_score = score
                 best = f
-        if best is None or best_score < 0.2:
+        if best is None or best_score < 0.05:
             print("thumb miss", outward.x, best_score)
             return
-        caps, _ = extrude(bm, [best], target * 0.045, 0.85)
-        extrude(bm, caps, target * 0.05, 0.62)
+        caps, center = extrude(bm, [best], target * 0.05, 0.9)
+        extrude(bm, caps, target * 0.045, 0.55)
+        print("thumb", outward.x, "at", [round(v, 3) for v in center])
 
     hand_r_center = joints["armR"][-1]
     hand_l_center = joints["armL"][-1]
@@ -256,10 +257,10 @@ def build_body():
         return found
 
     # Re-pick the palm caps. Thumb extrusion invalidates the old face refs.
-    fingers_r, _ = extrude(bm, end_caps(hand_r_center, right), right * 0.055 + Vector((0, -0.016, -0.01)), 0.78)
-    extrude(bm, fingers_r, right * 0.04 + Vector((0, -0.012, 0)), 0.5)
-    fingers_l, _ = extrude(bm, end_caps(hand_l_center, left), left * 0.055 + Vector((0, -0.016, -0.01)), 0.78)
-    extrude(bm, fingers_l, left * 0.04 + Vector((0, -0.012, 0)), 0.5)
+    fingers_r, _ = extrude(bm, end_caps(hand_r_center, right), right * 0.035 + Vector((0, -0.02, -0.018)), 0.8)
+    extrude(bm, fingers_r, right * 0.02 + Vector((0, -0.018, -0.012)), 0.55)
+    fingers_l, _ = extrude(bm, end_caps(hand_l_center, left), left * 0.035 + Vector((0, -0.02, -0.018)), 0.8)
+    extrude(bm, fingers_l, left * 0.02 + Vector((0, -0.018, -0.012)), 0.55)
 
     bot = pick_faces(bm, lambda f: f.normal.z < -0.65 and face_center(f).z < TORSO_CENTER.z)
     leg_r = [f for f in bot if face_center(f).x < -0.04]
@@ -294,9 +295,9 @@ def build_body():
         and face_center(f).z > TORSO_CENTER.z + 0.12,
     )
     print("top faces", len(top))
-    caps, c = extrude(bm, top, Vector((0, 0, 0.03)), 0.72)
+    caps, c = extrude(bm, top, Vector((0, 0, 0.045)), 0.46)
     joints["neck"] = c
-    caps, c = extrude(bm, caps, Vector((0, 0, 0.09)), 0.88)
+    caps, c = extrude(bm, caps, Vector((0, 0, 0.055)), 0.82)
     joints["head_base"] = c
     caps, c = extrude(bm, caps, Vector((0, 0, 0.06)), 1.7)
     caps, c = extrude(bm, caps, Vector((0, 0, 0.07)), 1.12)
@@ -399,8 +400,8 @@ def sculpt_proportions(obj):
             flare = math.exp(-((u - 0.39) ** 2) / 0.0028)
             v.co.x *= 1.0 + 0.2 * flare
             v.co.y *= 1.0 + 0.1 * flare
-        if not on_arm and 0.66 < u < 0.76 and ax < 0.36:
-            v.co.x *= 1.14
+        if not on_arm and 0.66 < u < 0.76 and 0.14 < ax < 0.36:
+            v.co.x *= 1.16
         if on_arm:
             arm_t = max(0.0, min(1.0, (ax - 0.28) / 0.62))
             if 0.32 < arm_t < 0.52:
@@ -456,6 +457,30 @@ def extract_shell(src, name, pred, thickness, outward=0.03):
     mod = obj.modifiers.new("shell", "SOLIDIFY")
     mod.thickness = thickness
     mod.offset = 1.0
+    apply_modifier(obj, mod.name)
+    clean_shell(obj)
+    return obj
+
+
+def build_collar(z, rx, ry):
+    """A short band at the base of the neck so the shoulder line reads. """
+    bm = bmesh.new()
+    segs = 16
+    rings = []
+    for zz, sx, sy in ((z, rx, ry), (z + 0.05, rx * 0.72, ry * 0.72)):
+        ring = []
+        for i in range(segs):
+            a = (i / segs) * math.tau
+            ring.append(bm.verts.new((math.cos(a) * sx, math.sin(a) * sy - 0.02, zz)))
+        rings.append(ring)
+    for i in range(segs):
+        j = (i + 1) % segs
+        bm.faces.new((rings[0][i], rings[0][j], rings[1][j], rings[1][i]))
+    bm.normal_update()
+    obj = mesh_object("collar", bm, None)
+    mod = obj.modifiers.new("shell", "SOLIDIFY")
+    mod.thickness = 0.014
+    mod.offset = 1
     apply_modifier(obj, mod.name)
     clean_shell(obj)
     return obj
@@ -977,10 +1002,10 @@ def pose_actions(arm, mapping):
         return bones
 
     stand = P(
-        armR={"down": 68, "forward": 8},
-        armL={"down": 66, "forward": 6},
-        elbowR={"bend": 16},
-        elbowL={"bend": 14},
+        armR={"down": 78, "forward": 10},
+        armL={"down": 76, "forward": 8},
+        elbowR={"bend": 22},
+        elbowL={"bend": 20},
         spine={"pitch": 4},
         head={"pitch": 6, "tilt": -3},
         legR={"forward": -4},
@@ -989,10 +1014,10 @@ def pose_actions(arm, mapping):
         kneeL={"bend": 8},
     )
     breathe = P(
-        armR={"down": 66, "forward": 10},
-        armL={"down": 64, "forward": 8},
-        elbowR={"bend": 12},
-        elbowL={"bend": 10},
+        armR={"down": 76, "forward": 12},
+        armL={"down": 74, "forward": 10},
+        elbowR={"bend": 20},
+        elbowL={"bend": 18},
         spine={"pitch": 1},
         chest={"pitch": -3},
         head={"pitch": 2, "tilt": -1},
@@ -1004,8 +1029,8 @@ def pose_actions(arm, mapping):
     )
     sword = P(
         armR={"down": -55, "forward": 28},
-        armL={"down": 58, "forward": 18},
-        elbowR={"bend": 18},
+        armL={"down": 82, "forward": 16},
+        elbowR={"bend": 22},
         elbowL={"bend": 36},
         spine={"pitch": 6, "yaw": -8},
         chest={"yaw": -6},
@@ -1017,9 +1042,9 @@ def pose_actions(arm, mapping):
     )
     sword_breathe = P(
         armR={"down": -50, "forward": 24},
-        armL={"down": 60, "forward": 14},
-        elbowR={"bend": 22},
-        elbowL={"bend": 30},
+        armL={"down": 80, "forward": 14},
+        elbowR={"bend": 24},
+        elbowL={"bend": 32},
         spine={"pitch": 2, "yaw": -4},
         head={"pitch": 1, "tilt": 2},
         _loc={"hips": (-0.015, 0.0, 0.02)},
@@ -1323,6 +1348,7 @@ def main():
         outward=0.016,
     )
     boots = extract_shell(body, "boots", lambda co: co.z < 0.2 and abs(co.x) > 0.04 and abs(co.x) < 0.28, 0.016, outward=0.008)
+    collar = build_collar(neck_z - 0.02, 0.13, 0.1)
 
     # A rolled cuff, not a torn sleeve: thicken the left forearm and drop the right hem a little.
     if jacket:
@@ -1408,7 +1434,7 @@ def main():
         buttons.append(uv_sphere(f"buttons_{i}", (-0.035, -0.16, z), (0.014, 0.01, 0.014), 8))
 
     parts = {
-        "body": body, "boots": boots,
+        "body": body, "boots": boots, "collar": collar,
         "top_tunic": tunic, "top_vest": vest, "top_jacket": jacket, "top_sash": sash,
         "legs_trousers": trousers, "legs_shorts": shorts, "legs_wraps": wraps,
         "hair_crop": hair_crop, "hair_sweep": hair_sweep, "hair_long": hair_long,
@@ -1423,7 +1449,7 @@ def main():
         parts[obj.name] = obj
 
     for name, mat_name in (
-        ("boots", "Boot"),
+        ("boots", "Boot"), ("collar", "Cloth"),
         ("top_tunic", "Cloth"), ("top_vest", "Cloth"), ("top_jacket", "Cloth"), ("top_sash", "Trim"),
         ("legs_trousers", "Cloth"), ("legs_shorts", "Cloth"), ("legs_wraps", "Trim"),
         ("hair_crop", "Hair"), ("hair_sweep", "Hair"), ("hair_long", "Hair"),
@@ -1445,7 +1471,7 @@ def main():
         assign(obj, mats["Trim"])
 
     skinned = [
-        body, boots, tunic, vest, jacket, sash, trousers, shorts, wraps,
+        body, boots, collar, tunic, vest, jacket, sash, trousers, shorts, wraps,
         hair_crop, hair_sweep, hair_long, hair_knot, hair_tuft,
         hat_cap, hat_wide, hat_band, hat_wrap, scarf, belt, arm_wrap, earring, mouth, *eyes, *buttons,
     ]
@@ -1470,7 +1496,7 @@ def main():
     for obj in skinned:
         if obj is None:
             continue
-        rigid = "head" if obj.name in rigid_head or obj.name.startswith("brow") or obj.name.startswith("eye") or obj.name.startswith("pupil") else None
+        rigid = "head" if obj.name in rigid_head or obj.name.startswith("brow") or obj.name.startswith("eye") or obj.name.startswith("pupil") else ("chest" if obj.name == "collar" else None)
         bind(obj, arm, rigid)
 
     mapping = build_pose_map(arm)
@@ -1500,7 +1526,7 @@ def main():
         print("saved", BLEND_PATH)
         return
 
-    show = {"body", "boots", "top_jacket", "legs_trousers", "hair_sweep", "acc_belt", "mouth"}
+    show = {"body", "boots", "collar", "top_jacket", "legs_trousers", "hair_sweep", "acc_belt", "mouth"}
     for obj in eyes + buttons:
         show.add(obj.name)
     for obj in skinned:

@@ -1,5 +1,7 @@
 /** Figure specs, the yard's named looks, and a stranger generator. */
 
+import { clothForSkin } from "./palette.js";
+
 export const BUILDS = ["lean", "sturdy", "broad"];
 export const HAIR_STYLES = ["shaved", "crop", "sweep", "long", "knot", "tuft"];
 export const EYE_SHAPES = ["round", "narrow", "wide"];
@@ -204,10 +206,14 @@ export function randomFigure(avoidName = "") {
     name = randomName();
     guard += 1;
   }
+  const skin = pick(asList(look.skin));
+  const top = look.top === "sash" ? "tunic" : look.top;
   return sanitizeFigure({
     name,
     build: look.build,
-    skin: pick(asList(look.skin)),
+    skin,
+    cloth: clothForSkin(skin, look.cloth),
+    top,
     hairStyle: pick(asList(look.hairStyle)),
     hairColor: pick(asList(look.hairColor)),
     eyes: look.eyes,
@@ -215,9 +221,7 @@ export function randomFigure(avoidName = "") {
     nose: look.nose,
     mouth: look.mouth,
     eyeColor: pick(asList(look.eyeColor)),
-    top: look.top,
     legs: look.legs,
-    cloth: look.cloth,
     trim: look.trim,
     hat: look.hat,
     accessory: look.accessory,
