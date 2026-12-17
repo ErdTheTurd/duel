@@ -135,7 +135,8 @@ function gripOn(hand, elbow) {
   x.normalize();
   const z = new THREE.Vector3().crossVectors(x, y).normalize();
   grip.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
-  grip.position.set(0, -0.055, 0.012);
+  // The palm is short. Keep the handle in the hand, short of the fingertips.
+  grip.position.set(0, -0.036, 0.008);
   return grip;
 }
 

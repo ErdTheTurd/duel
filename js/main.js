@@ -251,7 +251,7 @@ function openCreator(which, hint) {
   figure.root.position.set(-0.15, 0, 0);
   figure.root.rotation.y = app.yaw;
   figure.useBook("pistols");
-  frameCamera([0.42, 1.02, 4.15], [-0.12, 0.84, 0]);
+  frameCamera([0.38, 1.12, 4.6], [-0.12, 0.96, 0]);
   renderCreator(ui, { which, draft: app.draft, hint }, creatorActions());
 }
 
@@ -716,6 +716,12 @@ async function main() {
     if (presets[combo]) {
       Object.assign(app.draft, presets[combo]);
       rebuildCreatorFigure();
+    }
+    const build = params.get("build");
+    if (build === "lean" || build === "sturdy" || build === "broad") {
+      app.draft.build = build;
+      rebuildCreatorFigure();
+      renderCreator(ui, { which: app.which, draft: app.draft, hint: "" }, creatorActions());
     }
   }
   else if (shot === "select") {

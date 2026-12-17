@@ -22,8 +22,9 @@ BLEND_PATH = os.path.join(ROOT, "fighter.blend")
 SHOTS = os.environ.get("DUEL_SHOTS", "/tmp/duel-shots")
 
 # Torso cage. Character faces -Y. Feet land near z = 0.
-TORSO_CENTER = Vector((0.0, 0.0, 1.16))
-TORSO_SIZE = Vector((0.44, 0.26, 0.50))
+# Medium is an athletic build: narrower than the old block, about 6.5–7 heads tall.
+TORSO_CENTER = Vector((0.0, 0.0, 1.22))
+TORSO_SIZE = Vector((0.36, 0.21, 0.42))
 
 
 def fresh_file():
@@ -166,19 +167,19 @@ def build_body():
     z1 = TORSO_CENTER.z + TORSO_SIZE.z * 0.5
     for v in bm.verts:
         t = (v.co.z - z0) / max(0.001, z1 - z0)
-        waist = math.exp(-((t - 0.42) ** 2) / 0.045)
-        v.co.x *= 1.0 - 0.16 * waist
-        v.co.y *= 1.0 - 0.08 * waist
-        if t < 0.22:
-            v.co.x *= 1.14
-            v.co.y *= 1.08
-        if v.co.y < 0 and t > 0.55:
-            v.co.y -= 0.045 * (t - 0.5)
+        waist = math.exp(-((t - 0.38) ** 2) / 0.04)
+        v.co.x *= 1.0 - 0.22 * waist
+        v.co.y *= 1.0 - 0.12 * waist
+        if t < 0.24:
+            v.co.x *= 1.08
+            v.co.y *= 1.04
+        if v.co.y < 0 and t > 0.58:
+            v.co.y -= 0.02 * (t - 0.5)
         # Right shoulder sits a little lower. Character right is -X.
-        if v.co.x < -0.05 and t > 0.78:
-            v.co.z -= 0.018
-        if v.co.x > 0.08 and 0.3 < t < 0.7 and v.co.y < 0:
-            v.co.y -= 0.012
+        if v.co.x < -0.04 and t > 0.78:
+            v.co.z -= 0.014
+        if v.co.x > 0.06 and 0.3 < t < 0.7 and v.co.y < 0:
+            v.co.y -= 0.008
 
     joints = {}
 
@@ -199,21 +200,23 @@ def build_body():
     print("arm faces", len(arm_r), len(arm_l))
     right = Vector((1, 0, 0))
     left = Vector((-1, 0, 0))
+    # Six steps: shoulder, upper arm, elbow, forearm, wrist, hand.
+    # Scales shrink the tall torso side-face down to a slim limb. Hands stay small.
     arm_steps = [
-        (right * 0.06, 1.08, None),
-        (right * 0.30, 0.78, None),
-        (right * 0.04, 1.12, None),
-        (right * 0.26, 0.72, None),
-        (right * 0.035, 1.05, 0.7),
-        (right * 0.11, 1.45, 0.5),
+        (right * 0.045, 0.58, 0.72),
+        (right * 0.30, 0.62, None),
+        (right * 0.03, 1.06, None),
+        (right * 0.26, 0.52, None),
+        (right * 0.022, 0.78, 0.7),
+        (right * 0.05, 1.08, 0.58),
     ]
     arm_steps_l = [
-        (left * 0.06, 1.08, None),
-        (left * 0.30, 0.78, None),
-        (left * 0.04, 1.12, None),
-        (left * 0.26, 0.72, None),
-        (left * 0.035, 1.05, 0.7),
-        (left * 0.11, 1.45, 0.5),
+        (left * 0.045, 0.58, 0.72),
+        (left * 0.30, 0.62, None),
+        (left * 0.03, 1.06, None),
+        (left * 0.26, 0.52, None),
+        (left * 0.022, 0.78, 0.7),
+        (left * 0.05, 1.08, 0.58),
     ]
     hand_r = limb(arm_r, arm_steps, "armR")
     hand_l = limb(arm_l, arm_steps_l, "armL")
@@ -227,7 +230,7 @@ def build_body():
         best_score = -1e9
         for f in bm.faces:
             c = face_center(f)
-            if (c - origin).length > 0.16:
+            if (c - origin).length > 0.09:
                 continue
             score = f.normal.dot(target)
             if score > best_score:
@@ -236,8 +239,8 @@ def build_body():
         if best is None or best_score < 0.05:
             print("thumb miss", outward.x, best_score)
             return
-        caps, center = extrude(bm, [best], target * 0.05, 0.9)
-        extrude(bm, caps, target * 0.045, 0.55)
+        caps, center = extrude(bm, [best], target * 0.036, 0.82)
+        extrude(bm, caps, target * 0.03, 0.5)
         print("thumb", outward.x, "at", [round(v, 3) for v in center])
 
     hand_r_center = joints["armR"][-1]
@@ -252,40 +255,35 @@ def build_body():
         found = []
         for face in bm.faces:
             center = face_center(face)
-            if (center - origin).length < 0.14 and face.normal.dot(direction) > 0.65:
+            if (center - origin).length < 0.08 and face.normal.dot(direction) > 0.65:
                 found.append(face)
         return found
 
     # Re-pick the palm caps. Thumb extrusion invalidates the old face refs.
-    fingers_r, _ = extrude(bm, end_caps(hand_r_center, right), right * 0.035 + Vector((0, -0.02, -0.018)), 0.8)
-    extrude(bm, fingers_r, right * 0.02 + Vector((0, -0.018, -0.012)), 0.55)
-    fingers_l, _ = extrude(bm, end_caps(hand_l_center, left), left * 0.035 + Vector((0, -0.02, -0.018)), 0.8)
-    extrude(bm, fingers_l, left * 0.02 + Vector((0, -0.018, -0.012)), 0.55)
+    # Curl the fingers toward the palm (-Y) so the hand still closes on a grip.
+    fingers_r, _ = extrude(bm, end_caps(hand_r_center, right), right * 0.022 + Vector((0, -0.016, -0.012)), 0.72)
+    extrude(bm, fingers_r, right * 0.014 + Vector((0, -0.014, -0.01)), 0.52)
+    fingers_l, _ = extrude(bm, end_caps(hand_l_center, left), left * 0.022 + Vector((0, -0.016, -0.012)), 0.72)
+    extrude(bm, fingers_l, left * 0.014 + Vector((0, -0.014, -0.01)), 0.52)
 
     bot = pick_faces(bm, lambda f: f.normal.z < -0.65 and face_center(f).z < TORSO_CENTER.z)
     leg_r = [f for f in bot if face_center(f).x < -0.04]
     leg_l = [f for f in bot if face_center(f).x > 0.04]
     print("leg faces", len(leg_r), len(leg_l))
     down = Vector((0, 0, -1))
+    # Six steps: hip, thigh, knee, shin, ankle, boot. Thigh and shin are the extra length.
     leg_steps = [
-        (down * 0.04, 0.92, None),
-        (down * 0.34, 0.78, None),
-        (down * 0.045, 1.16, None),
-        (down * 0.30, 0.68, None),
-        (down * 0.04, 0.85, None),
-        (down * 0.11, 1.35, None),
+        (down * 0.03, 0.78, None),
+        (down * 0.44, 0.66, None),
+        (down * 0.038, 1.08, None),
+        (down * 0.40, 0.56, None),
+        (down * 0.03, 0.75, None),
+        (down * 0.08, 1.18, None),
     ]
     foot_r = limb(leg_r, leg_steps, "legR")
     foot_l = limb(leg_l, leg_steps, "legL")
-    extrude(bm, foot_r, Vector((0, -0.07, -0.01)), 0.78)
-    extrude(bm, foot_l, Vector((0, -0.07, -0.01)), 0.78)
-
-    # Knee and elbow landmarks.
-    for v in bm.verts:
-        if 0.48 < v.co.z < 0.62 and abs(v.co.x) > 0.08 and v.co.y < 0.02:
-            v.co.y -= 0.018
-        if 0.95 < v.co.z < 1.15 and abs(v.co.x) > 0.34 and v.co.y > -0.02:
-            v.co.y += 0.012
+    extrude(bm, foot_r, Vector((0, -0.06, -0.008)), 0.72)
+    extrude(bm, foot_l, Vector((0, -0.06, -0.008)), 0.72)
 
     top = pick_faces(
         bm,
@@ -295,20 +293,21 @@ def build_body():
         and face_center(f).z > TORSO_CENTER.z + 0.12,
     )
     print("top faces", len(top))
-    caps, c = extrude(bm, top, Vector((0, 0, 0.045)), 0.46)
+    caps, c = extrude(bm, top, Vector((0, 0, 0.055)), 0.38)
     joints["neck"] = c
-    caps, c = extrude(bm, caps, Vector((0, 0, 0.055)), 0.82)
+    caps, c = extrude(bm, caps, Vector((0, 0, 0.075)), 0.78)
     joints["head_base"] = c
-    caps, c = extrude(bm, caps, Vector((0, 0, 0.06)), 1.7)
-    caps, c = extrude(bm, caps, Vector((0, 0, 0.07)), 1.12)
+    caps, c = extrude(bm, caps, Vector((0, 0, 0.056)), 1.50)
+    caps, c = extrude(bm, caps, Vector((0, 0, 0.060)), 1.08)
     joints["brow"] = c
-    caps, c = extrude(bm, caps, Vector((0, 0, 0.065)), 0.95)
-    caps, c = extrude(bm, caps, Vector((0, 0, 0.055)), 0.62)
-    caps, _ = extrude(bm, caps, Vector((0, 0, 0.03)), 0.4)
+    caps, c = extrude(bm, caps, Vector((0, 0, 0.050)), 0.94)
+    caps, c = extrude(bm, caps, Vector((0, 0, 0.040)), 0.68)
+    caps, _ = extrude(bm, caps, Vector((0, 0, 0.022)), 0.42)
     joints["crown"] = c
 
     # Jaw and brow on the cage, before the nose extrusion.
-    zs = [v.co.z for v in bm.verts if v.co.z > 1.35 and abs(v.co.x) < 0.2]
+    head_floor = joints["head_base"].z - 0.01
+    zs = [v.co.z for v in bm.verts if v.co.z > head_floor and abs(v.co.x) < 0.16]
     z_lo, z_hi = min(zs), max(zs)
     for v in bm.verts:
         if v.co.z < z_lo:
@@ -324,16 +323,17 @@ def build_body():
             v.co.y -= 0.02
 
     bm.normal_update()
+    span = max(0.001, z_hi - z_lo)
     nose_faces = pick_faces(
         bm,
-        lambda f: f.normal.y < -0.55
-        and abs(face_center(f).x) < 0.045
-        and z_lo + 0.22 < face_center(f).z < z_lo + (z_hi - z_lo) * 0.62,
+        lambda f: f.normal.y < -0.45
+        and abs(face_center(f).x) < 0.05
+        and z_lo + span * 0.32 < face_center(f).z < z_lo + span * 0.62,
     )
     if not nose_faces:
         nose_faces = pick_faces(
             bm,
-            lambda f: f.normal.y < -0.4 and abs(face_center(f).x) < 0.06 and face_center(f).z > z_lo + 0.08,
+            lambda f: f.normal.y < -0.35 and abs(face_center(f).x) < 0.07 and face_center(f).z > z_lo + span * 0.25,
         )
     nose_faces = sorted(nose_faces, key=lambda f: face_center(f).y)[:2]
     print("nose faces", len(nose_faces))
@@ -346,9 +346,9 @@ def build_body():
         bm.normal_update()
         faces = pick_faces(
             bm,
-            lambda f, s=sign: f.normal.x * s > 0.55
-            and z_lo + 0.15 < face_center(f).z < z_lo + (z_hi - z_lo) * 0.72
-            and abs(face_center(f).x) < 0.2,
+            lambda f, s=sign: f.normal.x * s > 0.35
+            and z_lo + span * 0.28 < face_center(f).z < z_lo + span * 0.72
+            and abs(face_center(f).x) < 0.22,
         )
         faces = sorted(faces, key=lambda f: -f.normal.x * sign)[:1]
         if not faces:
@@ -385,40 +385,40 @@ def sculpt_proportions(obj):
     zs = [v.co.z for v in verts]
     z0, z1 = min(zs), max(zs)
     height = max(0.001, z1 - z0)
-    shoulder_z = sum(v.co.z for v in verts if 0.28 < abs(v.co.x) < 0.42 and v.co.z > z0 + height * 0.6) 
-    count = sum(1 for v in verts if 0.28 < abs(v.co.x) < 0.42 and v.co.z > z0 + height * 0.6)
-    shoulder_z = (shoulder_z / count) if count else z0 + height * 0.72
+    shoulder_z = sum(v.co.z for v in verts if 0.16 < abs(v.co.x) < 0.36 and v.co.z > z0 + height * 0.62)
+    count = sum(1 for v in verts if 0.16 < abs(v.co.x) < 0.36 and v.co.z > z0 + height * 0.62)
+    shoulder_z = (shoulder_z / count) if count else z0 + height * 0.75
     for v in verts:
         u = (v.co.z - z0) / height
         ax = abs(v.co.x)
-        on_arm = ax > 0.30 and u > 0.58
+        on_arm = ax > 0.22 and u > 0.55
         if not on_arm and 0.46 < u < 0.58:
-            pinch = math.exp(-((u - 0.51) ** 2) / 0.0035)
-            v.co.x *= 1.0 - 0.24 * pinch
-            v.co.y *= 1.0 - 0.14 * pinch
-        if not on_arm and 0.34 < u < 0.45:
-            flare = math.exp(-((u - 0.39) ** 2) / 0.0028)
-            v.co.x *= 1.0 + 0.2 * flare
-            v.co.y *= 1.0 + 0.1 * flare
-        if not on_arm and 0.66 < u < 0.76 and 0.14 < ax < 0.36:
-            v.co.x *= 1.16
+            pinch = math.exp(-((u - 0.51) ** 2) / 0.0032)
+            v.co.x *= 1.0 - 0.16 * pinch
+            v.co.y *= 1.0 - 0.10 * pinch
+        if not on_arm and 0.34 < u < 0.44:
+            flare = math.exp(-((u - 0.38) ** 2) / 0.0026)
+            v.co.x *= 1.0 + 0.10 * flare
+            v.co.y *= 1.0 + 0.05 * flare
+        if not on_arm and 0.66 < u < 0.78 and 0.10 < ax < 0.28:
+            v.co.x *= 1.05
         if on_arm:
-            arm_t = max(0.0, min(1.0, (ax - 0.28) / 0.62))
-            if 0.32 < arm_t < 0.52:
-                v.co.y *= 1.22
-                v.co.z = shoulder_z + (v.co.z - shoulder_z) * 1.16
-            if 0.6 < arm_t < 0.78:
-                v.co.y *= 0.7
+            arm_t = max(0.0, min(1.0, (ax - 0.20) / 0.55))
+            if 0.30 < arm_t < 0.50:
+                v.co.y *= 1.08
+                v.co.z = shoulder_z + (v.co.z - shoulder_z) * 1.08
+            if 0.58 < arm_t < 0.78:
+                v.co.y *= 0.78
                 v.co.z = shoulder_z + (v.co.z - shoulder_z) * 0.72
-        if 0.2 < u < 0.32 and 0.06 < ax < 0.26:
-            v.co.y -= 0.025
-            v.co.x *= 1.1
-        if 0.1 < u < 0.18 and 0.05 < ax < 0.24:
-            v.co.x *= 0.78
-            v.co.y *= 0.8
-        if u < 0.11 and ax > 0.04:
-            v.co.x *= 1.18
-            v.co.y = v.co.y * 1.25 - 0.03
+        if 0.18 < u < 0.30 and 0.04 < ax < 0.20:
+            v.co.y -= 0.012
+            v.co.x *= 1.06
+        if 0.08 < u < 0.15 and 0.03 < ax < 0.18:
+            v.co.x *= 0.80
+            v.co.y *= 0.82
+        if u < 0.09 and ax > 0.03:
+            v.co.x *= 1.10
+            v.co.y = v.co.y * 1.16 - 0.02
     obj.data.update()
 
 
@@ -717,35 +717,42 @@ def assign(obj, mat):
     obj.data.materials.append(mat)
 
 
-def deform_co(co, kind):
+def deform_co(co, kind, z0, height, arm_z):
+    """Slim and Broad stay apart, but Broad is only moderately wider than Medium."""
     x, y, z = co.x, co.y, co.z
     ax = abs(x)
-    # Arms run along X in the rest pose. Scale their thickness, not their reach.
-    on_arm = ax > 0.34 and z > 0.85
+    u = (z - z0) / max(0.001, height)
+    on_arm = ax > 0.28 and 0.42 < u < 0.9
     if kind == "lean":
         if on_arm:
-            return Vector((math.copysign(ax * 0.97, x), y * 0.86, z + 0.008))
-        if 0.82 < z < 1.42 and ax < 0.34:
-            return Vector((x * 0.74, y * 0.86, z + 0.04))
-        if z >= 1.42:
-            return Vector((x * 0.94, y * 0.96, z + 0.02))
-        return Vector((x * 0.86, y * 0.9, z + 0.015))
+            return Vector((math.copysign(ax * 0.985, x), y * 0.82, arm_z + (z - arm_z) * 0.84))
+        if u > 0.84:
+            return Vector((x * 0.95, y * 0.96, z))
+        if u > 0.40:
+            return Vector((x * 0.80, y * 0.88, z))
+        return Vector((x * 0.88, y * 0.92, z))
     if on_arm:
-        return Vector((math.copysign(ax * 1.03, x), y * 1.16, z - 0.004))
-    if 0.78 < z < 1.46 and ax < 0.36:
-        return Vector((x * 1.26, y * 1.12, z - 0.03))
-    if z >= 1.46:
-        return Vector((x * 1.06, y * 1.04, z))
-    return Vector((x * 1.14, y * 1.08, z - 0.01))
+        return Vector((math.copysign(ax * 1.015, x), y * 1.10, arm_z + (z - arm_z) * 1.08))
+    if u > 0.84:
+        return Vector((x * 1.04, y * 1.03, z))
+    if u > 0.40:
+        return Vector((x * 1.13, y * 1.07, z))
+    return Vector((x * 1.08, y * 1.05, z))
 
 
 def add_shape_keys(obj, nose=False):
     basis = obj.shape_key_add(name="Basis", from_mix=False)
     lean = obj.shape_key_add(name="lean", from_mix=False)
     broad = obj.shape_key_add(name="broad", from_mix=False)
+    zs = [v.co.z for v in obj.data.vertices]
+    z0 = min(zs) if zs else 0.0
+    height = (max(zs) - z0) if zs else 1.0
+    reach = max((abs(v.co.x) for v in obj.data.vertices), default=0.0)
+    arm_samples = [v.co.z for v in obj.data.vertices if abs(v.co.x) > max(0.28, reach * 0.45)]
+    arm_z = (sum(arm_samples) / len(arm_samples)) if arm_samples else z0 + height * 0.7
     for i, v in enumerate(obj.data.vertices):
-        lean.data[i].co = deform_co(v.co, "lean")
-        broad.data[i].co = deform_co(v.co, "broad")
+        lean.data[i].co = deform_co(v.co, "lean", z0, height, arm_z)
+        broad.data[i].co = deform_co(v.co, "broad", z0, height, arm_z)
     if not nose:
         return
     button = obj.shape_key_add(name="nose_button", from_mix=False)
@@ -812,7 +819,7 @@ def add_bone(edit, name, head, tail, parent, roll_target):
     return bone
 
 
-def build_armature(joints, body):
+def build_armature(joints):
     arm_data = bpy.data.armatures.new("fighter")
     arm = bpy.data.objects.new("Armature", arm_data)
     link(arm)
@@ -822,23 +829,17 @@ def build_armature(joints, body):
     edit = arm_data.edit_bones
     roll = Vector((0, -1, 0))
 
-    def center_of(pred, fallback):
-        picked = [v.co.copy() for v in body.data.vertices if pred(v.co)]
-        if not picked:
-            return fallback
-        return sum(picked, Vector()) / len(picked)
+    hip_z = joints["legR"][0].z
+    neck_c = joints["neck"]
+    head_c = joints["head_base"]
+    crown = joints["crown"]
+    rib_z = hip_z + (neck_c.z - hip_z) * 0.55
 
-    hips_c = center_of(lambda c: 0.9 < c.z < 1.05 and abs(c.x) < 0.12, Vector((0, 0, 0.98)))
-    chest_c = center_of(lambda c: 1.22 < c.z < 1.38 and abs(c.x) < 0.1, Vector((0, 0, 1.32)))
-    neck_c = joints.get("neck", Vector((0, 0, 1.42)))
-    head_c = joints.get("head_base", Vector((0, 0, 1.5)))
-    crown = joints.get("crown", Vector((0, 0, 1.74)))
-
-    hips = add_bone(edit, "hips", hips_c + Vector((0, 0, -0.04)), hips_c + Vector((0, 0, 0.08)), None, roll)
-    spine = add_bone(edit, "spine", hips.tail, chest_c + Vector((0, 0, -0.04)), hips, roll)
+    hips = add_bone(edit, "hips", Vector((0, 0, hip_z - 0.05)), Vector((0, 0, hip_z + 0.08)), None, roll)
+    spine = add_bone(edit, "spine", hips.tail, Vector((0, 0, rib_z)), hips, roll)
     chest = add_bone(edit, "chest", spine.tail, neck_c + Vector((0, 0, -0.02)), spine, roll)
     neck = add_bone(edit, "neck", chest.tail, head_c, chest, roll)
-    add_bone(edit, "head", neck.tail, crown + Vector((0, 0, 0.04)), neck, roll)
+    add_bone(edit, "head", neck.tail, crown + Vector((0, 0, 0.03)), neck, roll)
 
     def limb_bones(side, sign):
         centers = joints[f"arm{side}"]
@@ -846,21 +847,22 @@ def build_armature(joints, body):
         shoulder = add_bone(edit, f"shoulder{side}", chest.tail + Vector((sign * 0.02, 0, -0.02)), centers[0], chest, roll)
         arm = add_bone(edit, f"arm{side}", centers[0], centers[2], shoulder, roll)
         elbow = add_bone(edit, f"elbow{side}", centers[2], centers[4], arm, roll)
-        hand = add_bone(edit, f"hand{side}", centers[4], centers[5] + Vector((sign * 0.06, -0.01, 0)), elbow, roll)
+        hand = add_bone(edit, f"hand{side}", centers[4], centers[5] + Vector((sign * 0.028, -0.008, 0)), elbow, roll)
         return shoulder, arm, elbow, hand
 
     limb_bones("R", 1)
     limb_bones("L", -1)
 
-    def leg_bones(side, sign):
+    def leg_bones(side):
         centers = joints[f"leg{side}"]
-        hip = hips.head + Vector((sign * 0.09, 0, -0.02))
+        # Pivot on the same side as the limb. The mesh's "R" leg is not +X.
+        hip = Vector((centers[0].x, centers[0].y, hips.head.z + 0.02))
         leg = add_bone(edit, f"leg{side}", hip, centers[2], hips, roll)
         knee = add_bone(edit, f"knee{side}", centers[2], centers[4], leg, roll)
-        add_bone(edit, f"ankle{side}", centers[4], centers[5] + Vector((0, -0.05, -0.06)), knee, roll)
+        add_bone(edit, f"ankle{side}", centers[4], centers[5] + Vector((0, -0.04, -0.05)), knee, roll)
 
-    leg_bones("R", 1)
-    leg_bones("L", -1)
+    leg_bones("R")
+    leg_bones("L")
 
     with bpy.context.temp_override(active_object=arm, object=arm):
         bpy.ops.object.mode_set(mode="OBJECT")
@@ -1252,6 +1254,31 @@ def render_views(scene, cam, look):
     return paths
 
 
+def report_proportions(body, joints):
+    verts = list(body.data.vertices)
+    zs = [v.co.z for v in verts]
+    height = max(zs) - min(zs)
+    skull_floor = joints["head_base"].z - 0.04
+    skull = [v for v in verts if v.co.z > skull_floor and abs(v.co.x) < 0.18]
+    crown = max(v.co.z for v in skull)
+    front = [v.co.z for v in skull if v.co.y < -0.01]
+    chin = min(front) if front else skull_floor
+    head_h = max(0.001, crown - chin)
+    hip_z = joints["legR"][0].z
+    neck_z = joints["neck"].z
+    shoulders = [abs(v.co.x) for v in verts if neck_z - 0.08 < v.co.z < neck_z + 0.02 and abs(v.co.x) < 0.28]
+    waist_z = hip_z + (neck_z - hip_z) * 0.32
+    waist = [abs(v.co.x) for v in verts if abs(v.co.z - waist_z) < 0.04 and abs(v.co.x) < 0.28]
+    wrist = joints["armR"][4]
+    hand = joints["armR"][5]
+    print(
+        f"PROPORTIONS height {height:.3f} head {head_h:.3f} heads {height / head_h:.2f} "
+        f"shoulder {max(shoulders) * 2 if shoulders else 0:.3f} "
+        f"waist {max(waist) * 2 if waist else 0:.3f} "
+        f"hand_reach {hand.x - wrist.x:.3f}"
+    )
+
+
 def export_glb(arm, objects):
     bpy.ops.object.select_all(action="DESELECT")
     arm.select_set(True)
@@ -1320,43 +1347,59 @@ def main():
     face_index = body.data.materials.find(face_mat.name)
     for poly in body.data.polygons:
         c = poly.center
-        poly.material_index = face_index if c.z > face_z and abs(c.x) < 0.24 else 0
+        poly.material_index = face_index if c.z > face_z and abs(c.x) < 0.16 else 0
     info = place_features(body, neck_z)
+    report_proportions(body, joints)
+
+    hip_z = joints["legR"][0].z
+    thigh_z = joints["legR"][1].z
+    knee_z = joints["legR"][2].z
+    ankle_z = joints["legR"][4].z
+    neck_joint = joints["neck"].z
+    elbow_x = abs(joints["armR"][2].x)
+    wrist_x = abs(joints["armR"][4].x)
+    sleeve_end = elbow_x + (wrist_x - elbow_x) * 0.62
+    torso_half = max(0.16, abs(joints["armR"][0].x) * 0.85)
 
     def cloth_pred(co, arms=True, legs=False, shorts=False, wraps=False):
         ax = abs(co.x)
         if wraps:
-            return 0.18 < co.z < 0.42 and 0.06 < ax < 0.28
+            return ankle_z - 0.02 < co.z < knee_z - 0.02 and 0.04 < ax < 0.22
         if shorts:
-            return 0.55 < co.z < min(1.05, neck_z - 0.05) and ax < 0.24
+            return (knee_z + thigh_z) * 0.5 < co.z < hip_z + 0.1 and ax < 0.22
         if legs:
-            return 0.12 < co.z < 1.02 and 0.05 < ax < 0.28
-        on_torso = 0.78 < co.z < neck_z - 0.02 and ax < 0.3
-        on_arm = arms and 0.75 < co.z < neck_z + 0.08 and 0.22 < ax < 0.72
+            return ankle_z + 0.03 < co.z < hip_z + 0.08 and 0.04 < ax < 0.22
+        on_torso = hip_z + 0.02 < co.z < neck_joint + 0.01 and ax < torso_half + 0.06
+        on_arm = arms and hip_z + 0.15 < co.z < neck_joint + 0.08 and torso_half * 0.7 < ax < sleeve_end
         return on_torso or on_arm
 
-    tunic = extract_shell(body, "top_tunic", lambda co: cloth_pred(co, True, False), 0.018)
-    vest = extract_shell(body, "top_vest", lambda co: cloth_pred(co, False, False), 0.02)
-    jacket = extract_shell(body, "top_jacket", lambda co: cloth_pred(co, True, False), 0.022)
-    trousers = extract_shell(body, "legs_trousers", lambda co: cloth_pred(co, False, True), 0.016)
-    shorts = extract_shell(body, "legs_shorts", lambda co: cloth_pred(co, False, False, True), 0.016)
+    tunic = extract_shell(body, "top_tunic", lambda co: cloth_pred(co, True, False), 0.016)
+    vest = extract_shell(body, "top_vest", lambda co: cloth_pred(co, False, False), 0.018)
+    jacket = extract_shell(body, "top_jacket", lambda co: cloth_pred(co, True, False), 0.018)
+    trousers = extract_shell(body, "legs_trousers", lambda co: cloth_pred(co, False, True), 0.014)
+    shorts = extract_shell(body, "legs_shorts", lambda co: cloth_pred(co, False, False, True), 0.014)
     wraps = extract_shell(
         body,
         "legs_wraps",
-        lambda co: 0.16 < co.z < 0.42 and 0.05 < abs(co.x) < 0.3,
-        0.018,
-        outward=0.016,
+        lambda co: ankle_z < co.z < knee_z - 0.01 and 0.035 < abs(co.x) < 0.22,
+        0.014,
+        outward=0.012,
     )
-    boots = extract_shell(body, "boots", lambda co: co.z < 0.2 and abs(co.x) > 0.04 and abs(co.x) < 0.28, 0.016, outward=0.008)
-    collar = build_collar(neck_z - 0.02, 0.13, 0.1)
+    boots = extract_shell(body, "boots", lambda co: co.z < ankle_z + 0.045 and 0.03 < abs(co.x) < 0.22, 0.014, outward=0.006)
+    neck_rx = max(
+        (abs(v.co.x) for v in body.data.vertices if abs(v.co.z - neck_joint) < 0.04 and abs(v.co.x) < 0.2),
+        default=0.07,
+    )
+    collar = build_collar(neck_joint - 0.01, max(0.09, neck_rx * 1.45), max(0.07, neck_rx * 1.15))
 
     # A rolled cuff, not a torn sleeve: thicken the left forearm and drop the right hem a little.
     if jacket:
+        elbow_z = joints["armL"][2].z
         for v in jacket.data.vertices:
-            if v.co.x > 0.42 and 0.9 < v.co.z < 1.2:
-                v.co.y *= 1.12
-            if -0.28 < v.co.x < -0.06 and 0.78 < v.co.z < 0.96:
-                v.co.z -= 0.02
+            if v.co.x > sleeve_end * 0.72 and elbow_z - 0.06 < v.co.z < elbow_z + 0.08:
+                v.co.y *= 1.08
+            if -0.2 < v.co.x < -0.05 and hip_z - 0.02 < v.co.z < hip_z + 0.14:
+                v.co.z -= 0.015
 
     z0, z1 = info["z0"], info["z1"]
     front = info["front"]
@@ -1390,28 +1433,34 @@ def main():
     hat_band = build_band(z0 + (z1 - z0) * 0.78, radius * 0.92, "hat_band", 0.045)
     hat_wrap = build_band(z0 + (z1 - z0) * 0.74, radius * 0.98, "hat_wrap", 0.09)
 
+    front_ys = [v.co.y for v in body.data.vertices if abs(v.co.x) < 0.06 and hip_z + 0.05 < v.co.z < neck_joint]
+    front_y = (min(front_ys) - 0.02) if front_ys else -0.12
+    chest_top = neck_joint - 0.06
     sash = ribbon("top_sash", [
-        Vector((0.16, -0.12, 1.28)),
-        Vector((0.04, -0.16, 1.12)),
-        Vector((-0.1, -0.14, 0.98)),
-        Vector((-0.16, -0.1, 0.9)),
-    ], 0.1, 0.025)
+        Vector((0.11, front_y, chest_top)),
+        Vector((0.02, front_y - 0.02, (chest_top + hip_z) * 0.5)),
+        Vector((-0.07, front_y, hip_z + 0.14)),
+        Vector((-0.11, front_y + 0.01, hip_z + 0.03)),
+    ], 0.075, 0.02)
     scarf = ribbon("acc_scarf", [
-        Vector((0.02, -0.08, neck_z + 0.02)),
-        Vector((0.08, -0.1, neck_z - 0.08)),
-        Vector((0.14, -0.06, 1.05)),
-        Vector((0.18, 0.02, 0.86)),
-    ], 0.06, 0.02)
+        Vector((0.02, front_y + 0.02, neck_joint + 0.03)),
+        Vector((0.06, front_y, neck_joint - 0.04)),
+        Vector((0.1, front_y + 0.02, hip_z + 0.22)),
+        Vector((0.13, front_y + 0.06, hip_z + 0.06)),
+    ], 0.048, 0.016)
+    belt_z = hip_z + 0.04
     belt = ribbon("acc_belt", [
-        Vector((math.cos(a) * 0.2, math.sin(a) * 0.15 - 0.01, 0.98 + (0.02 if math.cos(a) < 0 else 0)))
+        Vector((math.cos(a) * 0.15, math.sin(a) * 0.11 - 0.01, belt_z + (0.015 if math.cos(a) < 0 else 0)))
         for a in [i * math.tau / 10 for i in range(11)]
-    ], 0.025, 0.045)
+    ], 0.02, 0.032)
     # Arm wraps, character left forearm.
+    elbow_l = joints["armL"][2]
+    wrist_l = joints["armL"][4]
     arm_wrap = ribbon("acc_wraps", [
-        Vector((0.4, -0.02, 1.02)),
-        Vector((0.48, -0.02, 0.98)),
-        Vector((0.56, -0.03, 0.94)),
-    ], 0.055, 0.02)
+        elbow_l.lerp(wrist_l, 0.28),
+        elbow_l.lerp(wrist_l, 0.48),
+        elbow_l.lerp(wrist_l, 0.68),
+    ], 0.036, 0.014)
     earring = uv_sphere("acc_earring", (radius * 0.95, 0.0, z0 + (z1 - z0) * 0.42), (0.012, 0.012, 0.018), 10)
 
     eye_z, spread, eye_y = info["eye_z"], info["spread"], info["eye_y"]
@@ -1430,8 +1479,13 @@ def main():
 
     # A few buttons, offset so the placket is not centered.
     buttons = []
-    for i, z in enumerate((1.28, 1.16, 1.04)):
-        buttons.append(uv_sphere(f"buttons_{i}", (-0.035, -0.16, z), (0.014, 0.01, 0.014), 8))
+    for i, t in enumerate((0.78, 0.62, 0.46)):
+        buttons.append(uv_sphere(
+            f"buttons_{i}",
+            (-0.028, front_y - 0.012, hip_z + (neck_joint - hip_z) * t),
+            (0.012, 0.008, 0.012),
+            8,
+        ))
 
     parts = {
         "body": body, "boots": boots, "collar": collar,
@@ -1480,7 +1534,7 @@ def main():
             continue
         add_shape_keys(obj, nose=(obj == body))
 
-    arm = build_armature(joints, body)
+    arm = build_armature(joints)
     # Confirm bone axes before binding. matrix y should follow the bone.
     for bone in arm.data.bones:
         direction = (bone.tail_local - bone.head_local).normalized()
