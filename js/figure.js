@@ -35,7 +35,7 @@ function materialFor(meshName, slotName, spec) {
   if (meshName.startsWith("brow") || meshName === "mouth") return markFlat(inkMat());
   if (meshName.startsWith("hair")) return makeFigureToon(hair);
   if (meshName === "collar") return makeFigureToon(cloth);
-  if (meshName === "boots" || meshName === "acc_belt") return makeFigureToon(PALETTE.ink);
+  if (meshName === "boots" || meshName === "acc_belt" || meshName === "waistband") return makeFigureToon(PALETTE.ink);
   if (meshName === "acc_earring") return makeFigureToon(PALETTE.clay);
   if (meshName === "hat_band" || meshName === "hat_wrap" || meshName === "top_sash" || meshName === "legs_wraps" || meshName === "acc_scarf" || meshName === "acc_wraps" || meshName.startsWith("buttons")) {
     return makeFigureToon(trim);
@@ -135,12 +135,13 @@ function gripOn(hand, elbow) {
   x.normalize();
   const z = new THREE.Vector3().crossVectors(x, y).normalize();
   grip.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
-  grip.position.set(0, -0.055, 0.012);
+  // The palm is short. Keep the handle in the hand, short of the fingertips.
+  grip.position.set(0, -0.02, 0.006);
   return grip;
 }
 
 function wanted(spec) {
-  const names = new Set(["body", "boots", "mouth", "eyeWhiteL", "eyeWhiteR", "pupilL", "pupilR", "browL", "browR"]);
+  const names = new Set(["body", "boots", "waistband", "mouth", "eyeWhiteL", "eyeWhiteR", "pupilL", "pupilR", "browL", "browR"]);
   if (spec.hairStyle && spec.hairStyle !== "shaved") names.add(`hair_${spec.hairStyle}`);
   if (spec.hat && spec.hat !== "none") names.add(`hat_${spec.hat}`);
   if (spec.top === "sash") {
@@ -196,7 +197,7 @@ export function createFigure(spec) {
     if (obj.name.startsWith("eyeWhite") || obj.name.startsWith("pupil")) eyes.push(obj);
   });
 
-  const eyeSpread = spec.eyes === "wide" ? 1.22 : spec.eyes === "narrow" ? 0.82 : 1;
+  const eyeSpread = spec.eyes === "wide" ? 1.08 : spec.eyes === "narrow" ? 0.84 : 1;
   const eyeOpen = spec.eyes === "wide" ? 1.15 : spec.eyes === "narrow" ? 0.55 : 1;
   for (const eye of eyes) {
     eye.scale.x *= eyeSpread;

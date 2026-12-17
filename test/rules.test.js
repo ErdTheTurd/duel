@@ -51,6 +51,8 @@ function testFasterShot() {
   snap = stepUntil(sim, (next) => next.phase === "resolve", presses);
   assert.equal(snap.left.wins, 1);
   assert.equal(snap.banner.title, "Hit");
+  assert.ok(snap.right.hp < 1);
+  assert.equal(snap.left.hp, 1);
 }
 
 function testSlowShot() {
