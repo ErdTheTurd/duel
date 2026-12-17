@@ -1,6 +1,6 @@
 /** Figure specs, the yard's named looks, and a stranger generator. */
 
-import { clothForSkin } from "./palette.js";
+import { CLOTH, clothForSkin } from "./palette.js";
 
 export const BUILDS = ["lean", "sturdy", "broad"];
 export const HAIR_STYLES = ["shaved", "crop", "sweep", "long", "knot", "tuft"];
@@ -198,7 +198,33 @@ export function randomName() {
   return `${pick(FIRST)} ${pick(LAST)}`;
 }
 
-export function randomFigure(avoidName = "") {
+const SHIRT_ORDER = ["pine", "ink", "dust", "paper", "clay"];
+
+function hexDistance(a, b) {
+  const parse = (hex) => {
+    const value = parseInt(String(hex).replace("#", ""), 16);
+    return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
+  };
+  const [ar, ag, ab] = parse(a);
+  const [br, bg, bb] = parse(b);
+  return Math.hypot(ar - br, ag - bg, ab - bb);
+}
+
+function clothHex(key) {
+  return CLOTH[key] || CLOTH.clay;
+}
+
+/** A shirt that does not match the other fighter's cloth, including near-orange aliases. */
+export function clothUnlike(skinKey, avoidCloth) {
+  const avoid = clothHex(avoidCloth);
+  for (const key of SHIRT_ORDER) {
+    const resolved = clothForSkin(skinKey, key);
+    if (hexDistance(clothHex(resolved), avoid) > 100) return resolved;
+  }
+  return clothForSkin(skinKey, "pine");
+}
+
+export function randomFigure(avoidName = "", avoidCloth = "") {
   const look = pick(LOOKS);
   let name = randomName();
   let guard = 0;
@@ -208,7 +234,7 @@ export function randomFigure(avoidName = "") {
   }
   const skin = pick(asList(look.skin));
   const top = look.top === "sash" ? "tunic" : look.top;
-  return sanitizeFigure({
+  const figure = sanitizeFigure({
     name,
     build: look.build,
     skin,
@@ -225,6 +251,27 @@ export function randomFigure(avoidName = "") {
     trim: look.trim,
     hat: look.hat,
     accessory: look.accessory,
+  });
+  if (avoidCloth && hexDistance(clothHex(figure.cloth), clothHex(avoidCloth)) < 100) {
+    figure.cloth = clothUnlike(figure.skin, avoidCloth);
+  }
+  return figure;
+}
+
+/** The empty second chair. Not a copy of Player 1's shirt. */
+export function secondFigure(you) {
+  const skin = (you && you.skin) || "umber";
+  const avoid = (you && you.cloth) || "clay";
+  return sanitizeFigure({
+    ...DEFAULT_FIGURE,
+    name: "Player 2",
+    skin,
+    cloth: clothUnlike(skin, avoid),
+    trim: "dust",
+    hairStyle: "crop",
+    hat: "none",
+    accessory: "none",
+    top: "vest",
   });
 }
 

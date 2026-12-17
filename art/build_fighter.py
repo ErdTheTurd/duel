@@ -439,7 +439,7 @@ def clean_shell(obj):
         poly.use_smooth = True
 
 
-def extract_shell(src, name, pred, thickness, outward=0.03):
+def extract_shell(src, name, pred, thickness, outward=0.004):
     bm = bmesh.new()
     bm.from_mesh(src.data)
     bm.verts.ensure_lookup_table()
@@ -520,42 +520,37 @@ def ribbon(name, points, width, depth):
 
 
 def build_hat(kind, crown, radius):
+    """A low crown with a brim. Cap is a short hat; wide is the same hat with a broader brim."""
     bm = bmesh.new()
-    bmesh.ops.create_cube(bm, size=1.0)
-    bmesh.ops.subdivide_edges(bm, edges=list(bm.edges), cuts=1, use_grid_fill=True)
+    crown_h = 0.048 if kind == "cap" else 0.055
+    brim = radius * (0.7 if kind == "cap" else 1.2)
+    rx = radius * 0.96
+    ry = radius * 0.86
+    bmesh.ops.create_cone(
+        bm,
+        cap_ends=True,
+        segments=16,
+        radius1=rx,
+        radius2=rx * 0.9,
+        depth=crown_h,
+    )
     for v in bm.verts:
-        v.co.x *= radius * (1.05 if kind == "wide" else 0.82)
-        v.co.y *= radius * (0.92 if kind != "wide" else 1.0)
-        v.co.z *= 0.11 if kind != "band" else 0.045
-        v.co.z += crown
-    if kind in ("cap", "wide"):
-        bm.normal_update()
-        top = [f for f in bm.faces if f.normal.z > 0.7]
-        caps, _ = extrude(bm, top, Vector((0, 0, 0.07 if kind == "cap" else 0.09)), 0.72)
-        extrude(bm, caps, Vector((0, 0, 0.035)), 0.35)
-        bm.normal_update()
-        brim_source = [f for f in bm.faces if f.normal.z < -0.5]
-        brim = (radius * 1.15) if kind == "wide" else radius * 0.55
-        caps, _ = extrude(bm, brim_source, Vector((0, 0, -0.008)), 1.0)
-        # Grow the brim outward, and lift the front so it does not cover the eyes.
-        center = Vector((0, 0, crown))
-        for v in cap_verts(caps):
-            offset = v.co - center
-            offset.z = 0
-            if offset.length > 1e-4:
-                v.co += offset.normalized() * brim
-            if v.co.y < 0:
-                v.co.z += 0.045 if kind == "wide" else 0.03
-                v.co.y += 0.01
-    # Tilt. The cap sits back and to the character's right.
-    tilt = Euler((math.radians(8 if kind != "wide" else 6), math.radians(-10), math.radians(4)), "XYZ").to_matrix()
+        v.co.z += crown + crown_h * 0.55
+        v.co.y *= ry / max(rx, 0.001)
+    bm.normal_update()
+    bottom = [f for f in bm.faces if f.normal.z < -0.5]
+    caps, _ = extrude(bm, bottom, Vector((0, 0, -0.006)), 1.0)
+    for v in cap_verts(caps):
+        horiz = Vector((v.co.x, v.co.y, 0))
+        if horiz.length > 1e-4:
+            v.co += horiz.normalized() * brim
+        # The front brim lifts so the eyes stay visible.
+        if v.co.y < 0:
+            v.co.z += 0.032 if kind == "cap" else 0.04
+    tilt = Euler((math.radians(8), math.radians(-4), math.radians(2)), "XYZ").to_matrix()
     origin = Vector((0, 0, crown))
     for v in bm.verts:
         v.co = origin + tilt @ (v.co - origin)
-        v.co.z += 0.06
-        if v.co.y < -0.02:
-            v.co.z += 0.05
-            v.co.y += 0.04
     return mesh_object(f"hat_{kind}", bm, None)
 
 
@@ -681,8 +676,9 @@ def place_features(head, neck_z):
     z0, z1 = min(zs), max(zs)
     front = min(ys)
     eye_z = z0 + (z1 - z0) * 0.58
-    spread = (max(xs) - min(xs)) * 0.16
-    eye_y = front - 0.012
+    spread = (max(xs) - min(xs)) * 0.12
+    # Sit the eyes in the face, not proud of the temples.
+    eye_y = front + 0.008
     # Push a socket into the head so the eyes sit in the face.
     for v in verts:
         for sign in (1, -1):
@@ -944,21 +940,37 @@ def build_pose_map(arm):
     return mapping
 
 
-def compile_pose(mapping, semantic):
-    euler = {name: [0.0, 0.0, 0.0] for name in mapping}
-    loc = semantic.get("_loc", {})
+def compile_pose(mapping, semantic, base=None):
+    """Channels in semantic replace the base. Bones left out keep the base pose.
+
+    A partial key used to zero every other bone, which shot the off arm out to
+    the side while the gun stayed in the lowered hand.
+    """
+    if base:
+        euler, loc = compile_pose(mapping, base)
+        euler = {name: angles[:] for name, angles in euler.items()}
+        loc = dict(loc)
+    else:
+        euler = {name: [0.0, 0.0, 0.0] for name in mapping}
+        loc = {}
+    if "_loc" in semantic:
+        loc.update(semantic["_loc"])
     for bone, channels in semantic.items():
         if bone.startswith("_"):
             continue
+        written = {}
         for channel, degrees in channels.items():
             if bone not in mapping or channel not in mapping[bone]:
                 continue
             axis, sign = mapping[bone][channel]
-            euler[bone]["xyz".index(axis)] += degrees * sign
+            idx = "xyz".index(axis)
+            written[idx] = written.get(idx, 0.0) + degrees * sign
+        for idx, value in written.items():
+            euler[bone][idx] = value
     return euler, loc
 
 
-def write_action(arm, mapping, name, keys):
+def write_action(arm, mapping, name, keys, base=None):
     action = bpy.data.actions.new(name)
     if arm.animation_data is None:
         arm.animation_data_create()
@@ -969,7 +981,7 @@ def write_action(arm, mapping, name, keys):
         pb.rotation_euler = Euler((0, 0, 0), "XYZ")
         pb.location = Vector()
     for frame, semantic in keys:
-        euler, loc = compile_pose(mapping, semantic)
+        euler, loc = compile_pose(mapping, semantic, base)
         for bone_name, angles in euler.items():
             pb = arm.pose.bones.get(bone_name)
             if pb is None:
@@ -1074,8 +1086,10 @@ def pose_actions(arm, mapping):
         _loc={"hips": (0.02, 0.0, 0.02)},
     )
 
+    hold = stand
+
     def clip(name, pairs):
-        write_action(arm, mapping, name, pairs)
+        write_action(arm, mapping, name, pairs, hold)
 
     clip("pistol_idle", [(1, stand), (29, breathe), (58, stand)])
     clip("pistol_twitch", [
@@ -1083,11 +1097,12 @@ def pose_actions(arm, mapping):
         (3, P(armR={"down": 74, "forward": 4}, elbowR={"bend": 8}, head={"pitch": 10, "tilt": 6}, spine={"yaw": 8})),
         (8, stand),
     ])
+    # The gun lives in the right hand. That hand leads the aim; the other stays down.
     clip("pistol_draw", [
         (1, stand),
-        (3, P(armR={"down": 78, "forward": -8}, spine={"pitch": 10}, head={"pitch": 10}, chest={"pitch": 6})),
-        (6, P(armR={"down": 8, "forward": 88}, elbowR={"bend": 8}, armL={"down": 50, "forward": 20}, spine={"yaw": 14, "pitch": 6}, head={"pitch": -4, "tilt": -6})),
-        (11, P(armR={"down": 14, "forward": 80}, elbowR={"bend": 12}, armL={"down": 48, "forward": 16}, spine={"yaw": 8}, head={"pitch": 0})),
+        (3, P(armR={"down": 36, "forward": 55}, elbowR={"bend": 18}, handR={"bend": 22}, spine={"pitch": 4}, head={"pitch": 2})),
+        (6, P(armR={"down": 10, "forward": 86}, elbowR={"bend": 16}, handR={"bend": 28}, spine={"yaw": 10, "pitch": 4}, head={"pitch": -2, "tilt": -4})),
+        (11, P(armR={"down": 12, "forward": 82}, elbowR={"bend": 18}, handR={"bend": 26}, spine={"yaw": 6}, head={"pitch": 0})),
     ])
     clip("pistol_foul", [
         (1, stand),
@@ -1109,6 +1124,7 @@ def pose_actions(arm, mapping):
         (14, P(armR={"down": -70, "forward": 14}, elbowR={"bend": 12}, head={"pitch": -4})),
     ])
 
+    hold = sword
     clip("sword_idle", [(1, sword), (26, sword_breathe), (52, sword)])
     clip("sword_light", [
         (1, sword),
@@ -1145,6 +1161,7 @@ def pose_actions(arm, mapping):
         (14, P(armR={"down": -74, "forward": 16}, elbowR={"bend": 10}, head={"pitch": -4})),
     ])
 
+    hold = fists
     clip("fist_idle", [(1, fists), (22, fists_b), (44, fists)])
     clip("fist_light", [
         (1, fists),
@@ -1183,6 +1200,7 @@ def pose_actions(arm, mapping):
 
     step_a = P(armR={"down": 62, "forward": 18}, armL={"down": 70, "forward": -6}, elbowR={"bend": 22}, elbowL={"bend": 12}, legR={"forward": 28}, legL={"forward": -22}, kneeR={"bend": 22}, kneeL={"bend": 8}, spine={"yaw": -6}, _loc={"hips": (0.0, 0.0, 0.03)})
     step_b = P(armR={"down": 72, "forward": -4}, armL={"down": 60, "forward": 16}, elbowR={"bend": 10}, elbowL={"bend": 20}, legR={"forward": -22}, legL={"forward": 28}, kneeR={"bend": 8}, kneeL={"bend": 22}, spine={"yaw": 6}, _loc={"hips": (0.0, 0.0, 0.01)})
+    hold = stand
     clip("walk", [(1, step_a), (7, P(legR={"forward": 8}, legL={"forward": 4}, _loc={"hips": (0.0, 0.0, 0.045)})), (13, step_b), (24, step_a)])
 
 
@@ -1358,34 +1376,37 @@ def main():
     neck_joint = joints["neck"].z
     elbow_x = abs(joints["armR"][2].x)
     wrist_x = abs(joints["armR"][4].x)
-    sleeve_end = elbow_x + (wrist_x - elbow_x) * 0.62
+    sleeve_end = elbow_x + (wrist_x - elbow_x) * 0.55
     torso_half = max(0.16, abs(joints["armR"][0].x) * 0.85)
+    # Shirt ends at the waist. Pants start there and stop above the boots.
+    waist_z = hip_z + 0.12
+    pant_hem = ankle_z + 0.1
 
     def cloth_pred(co, arms=True, legs=False, shorts=False, wraps=False):
         ax = abs(co.x)
         if wraps:
             return ankle_z - 0.02 < co.z < knee_z - 0.02 and 0.04 < ax < 0.22
         if shorts:
-            return (knee_z + thigh_z) * 0.5 < co.z < hip_z + 0.1 and ax < 0.22
+            return (knee_z + thigh_z) * 0.5 < co.z < waist_z + 0.02 and ax < 0.22
         if legs:
-            return ankle_z + 0.03 < co.z < hip_z + 0.08 and 0.04 < ax < 0.22
-        on_torso = hip_z + 0.02 < co.z < neck_joint + 0.01 and ax < torso_half + 0.06
-        on_arm = arms and hip_z + 0.15 < co.z < neck_joint + 0.08 and torso_half * 0.7 < ax < sleeve_end
+            return pant_hem < co.z < waist_z + 0.015 and 0.04 < ax < 0.22
+        on_torso = waist_z - 0.01 < co.z < neck_joint + 0.01 and ax < torso_half + 0.06
+        on_arm = arms and waist_z + 0.05 < co.z < neck_joint + 0.08 and torso_half * 0.7 < ax < sleeve_end
         return on_torso or on_arm
 
-    tunic = extract_shell(body, "top_tunic", lambda co: cloth_pred(co, True, False), 0.016)
-    vest = extract_shell(body, "top_vest", lambda co: cloth_pred(co, False, False), 0.018)
-    jacket = extract_shell(body, "top_jacket", lambda co: cloth_pred(co, True, False), 0.018)
-    trousers = extract_shell(body, "legs_trousers", lambda co: cloth_pred(co, False, True), 0.014)
-    shorts = extract_shell(body, "legs_shorts", lambda co: cloth_pred(co, False, False, True), 0.014)
+    tunic = extract_shell(body, "top_tunic", lambda co: cloth_pred(co, True, False), 0.008)
+    vest = extract_shell(body, "top_vest", lambda co: cloth_pred(co, False, False), 0.008)
+    jacket = extract_shell(body, "top_jacket", lambda co: cloth_pred(co, True, False), 0.009)
+    trousers = extract_shell(body, "legs_trousers", lambda co: cloth_pred(co, False, True), 0.007)
+    shorts = extract_shell(body, "legs_shorts", lambda co: cloth_pred(co, False, False, True), 0.007)
     wraps = extract_shell(
         body,
         "legs_wraps",
         lambda co: ankle_z < co.z < knee_z - 0.01 and 0.035 < abs(co.x) < 0.22,
-        0.014,
-        outward=0.012,
+        0.008,
+        outward=0.006,
     )
-    boots = extract_shell(body, "boots", lambda co: co.z < ankle_z + 0.045 and 0.03 < abs(co.x) < 0.22, 0.014, outward=0.006)
+    boots = extract_shell(body, "boots", lambda co: co.z < pant_hem + 0.02 and 0.03 < abs(co.x) < 0.22, 0.01, outward=0.006)
     neck_rx = max(
         (abs(v.co.x) for v in body.data.vertices if abs(v.co.z - neck_joint) < 0.04 and abs(v.co.x) < 0.2),
         default=0.07,
@@ -1448,11 +1469,17 @@ def main():
         Vector((0.1, front_y + 0.02, hip_z + 0.22)),
         Vector((0.13, front_y + 0.06, hip_z + 0.06)),
     ], 0.048, 0.016)
-    belt_z = hip_z + 0.04
+    belt_z = waist_z - 0.01
+    waist_x = max((abs(v.co.x) for v in body.data.vertices if abs(v.co.z - belt_z) < 0.035 and abs(v.co.x) < 0.28), default=0.14)
+    waist_y = max((abs(v.co.y) for v in body.data.vertices if abs(v.co.z - belt_z) < 0.035 and abs(v.co.x) < 0.22), default=0.1)
     belt = ribbon("acc_belt", [
-        Vector((math.cos(a) * 0.15, math.sin(a) * 0.11 - 0.01, belt_z + (0.015 if math.cos(a) < 0 else 0)))
-        for a in [i * math.tau / 10 for i in range(11)]
-    ], 0.02, 0.032)
+        Vector((math.cos(a) * (waist_x + 0.012), math.sin(a) * (waist_y + 0.01), belt_z))
+        for a in [i * math.tau / 12 for i in range(13)]
+    ], 0.012, 0.028)
+    waistband = ribbon("waistband", [
+        Vector((math.cos(a) * (waist_x + 0.008), math.sin(a) * (waist_y + 0.006), belt_z))
+        for a in [i * math.tau / 12 for i in range(13)]
+    ], 0.01, 0.022)
     # Arm wraps, character left forearm.
     elbow_l = joints["armL"][2]
     wrist_l = joints["armL"][4]
@@ -1467,8 +1494,8 @@ def main():
     eyes = []
     for sign, tag in ((1, "L"), (-1, "R")):
         center = (sign * spread, eye_y, eye_z)
-        eyes.append(uv_sphere(f"eyeWhite{tag}", (center[0], center[1] - 0.008, center[2]), (0.026, 0.014, 0.02), 12))
-        eyes.append(uv_sphere(f"pupil{tag}", (center[0], center[1] - 0.02, center[2]), (0.012, 0.008, 0.011), 10))
+        eyes.append(uv_sphere(f"eyeWhite{tag}", (center[0], center[1] - 0.004, center[2]), (0.016, 0.01, 0.014), 12))
+        eyes.append(uv_sphere(f"pupil{tag}", (center[0], center[1] - 0.012, center[2]), (0.008, 0.006, 0.008), 10))
         eyes.append(box_feature(
             f"brow{tag}",
             (center[0], center[1] - 0.004, center[2] + 0.032),
@@ -1494,7 +1521,7 @@ def main():
         "hair_crop": hair_crop, "hair_sweep": hair_sweep, "hair_long": hair_long,
         "hair_knot": hair_knot, "hair_tuft": hair_tuft,
         "hat_cap": hat_cap, "hat_wide": hat_wide, "hat_band": hat_band, "hat_wrap": hat_wrap,
-        "acc_scarf": scarf, "acc_belt": belt, "acc_wraps": arm_wrap, "acc_earring": earring,
+        "acc_scarf": scarf, "acc_belt": belt, "waistband": waistband, "acc_wraps": arm_wrap, "acc_earring": earring,
         "mouth": mouth,
     }
     for obj in eyes:
@@ -1509,7 +1536,7 @@ def main():
         ("hair_crop", "Hair"), ("hair_sweep", "Hair"), ("hair_long", "Hair"),
         ("hair_knot", "Hair"), ("hair_tuft", "Hair"),
         ("hat_cap", "Cloth"), ("hat_wide", "Cloth"), ("hat_band", "Trim"), ("hat_wrap", "Trim"),
-        ("acc_scarf", "Trim"), ("acc_belt", "Ink"), ("acc_wraps", "Trim"), ("acc_earring", "Trim"),
+        ("acc_scarf", "Trim"), ("acc_belt", "Ink"), ("waistband", "Ink"), ("acc_wraps", "Trim"), ("acc_earring", "Trim"),
         ("mouth", "Ink"),
     ):
         if parts.get(name):
@@ -1527,7 +1554,7 @@ def main():
     skinned = [
         body, boots, collar, tunic, vest, jacket, sash, trousers, shorts, wraps,
         hair_crop, hair_sweep, hair_long, hair_knot, hair_tuft,
-        hat_cap, hat_wide, hat_band, hat_wrap, scarf, belt, arm_wrap, earring, mouth, *eyes, *buttons,
+        hat_cap, hat_wide, hat_band, hat_wrap, scarf, belt, waistband, arm_wrap, earring, mouth, *eyes, *buttons,
     ]
     for obj in skinned:
         if obj is None:

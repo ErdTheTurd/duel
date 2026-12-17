@@ -1,7 +1,7 @@
 import * as THREE from "../vendor/three/three.module.js";
 import { applyPalette, PALETTE } from "./palette.js";
 import { loadSave, writeSave } from "./storage.js";
-import { cloneFigure, DEFAULT_FIGURE, randomFigure, sanitizeFigure } from "./cast.js";
+import { cloneFigure, DEFAULT_FIGURE, randomFigure, sanitizeFigure, secondFigure } from "./cast.js";
 import { attachInput, consumePress, endFrame } from "./input.js";
 import { isMuted, setMute, sfx, toggleMute, unlockAudio } from "./audio.js";
 import { createFigure, loadFighter } from "./figure.js";
@@ -182,7 +182,7 @@ function showTitle() {
   app.yard = buildYard("title");
   scene.add(app.yard);
   const you = app.save.you || { ...DEFAULT_FIGURE, name: "" };
-  const rivalLook = randomFigure(you.name);
+  const rivalLook = randomFigure(you.name, you.cloth);
   const left = spawnFigure(you, null);
   const right = spawnFigure(rivalLook, null);
   left.root.position.set(0.55, 0, 0.05);
@@ -240,8 +240,9 @@ function openCreator(which, hint) {
   app.screen = "creator";
   app.which = which;
   const source = which === "second" ? app.save.second : app.save.you;
-  app.draft = cloneFigure(source || DEFAULT_FIGURE);
-  if (!source) app.draft.name = "Player 1";
+  const fallback = which === "second" ? secondFigure(app.save.you) : DEFAULT_FIGURE;
+  app.draft = cloneFigure(source || fallback);
+  if (!source) app.draft.name = which === "second" ? "Player 2" : "Player 1";
   app.yaw = -0.55;
   clearWorld();
   setSky("creator");
@@ -308,8 +309,8 @@ function startMatch(kind) {
   }
   const hotseat = app.hotseat;
   const rival = hotseat
-    ? (app.save.second || randomFigure(you.name))
-    : randomFigure(you.name);
+    ? (app.save.second || secondFigure(you))
+    : randomFigure(you.name, you.cloth);
   if (hotseat) rival.name = rival.name || "Player 2";
   else rival.name = "CPU";
   you.name = you.name || "Player 1";
@@ -465,7 +466,6 @@ function onFightEvent(event, figures) {
   if (event.type === "shot") {
     sfx.shot();
     popMuzzle(fig);
-    puff(fig.handR, { count: 6, color: PALETTE.paper, size: 0.12, life: 0.45, up: 0.6, spread: 0.8, smoke: true });
     app.trauma = Math.max(app.trauma, 0.7);
   }
   if (event.type === "foul") sfx.foul();

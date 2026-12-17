@@ -117,7 +117,9 @@ export function createPistols(opts) {
     const loserState = loser === "left" ? left : right;
     loserFig.play("hit");
     loserState.flash = 1;
-    emit({ type: "hit", side: loser, amount: 1 });
+    loserState.trail = loserState.hp;
+    loserState.hp = Math.max(0, loserState.hp - 0.5);
+    emit({ type: "hit", side: loser, amount: 0.5 });
     award(winner, "shot", {
       title: "Hit",
       sub: "",
@@ -222,16 +224,16 @@ export function createPistols(opts) {
       ended: state.ended,
       left: {
         name: left.name,
-        hp: 1,
-        trail: 1,
+        hp: left.hp,
+        trail: left.trail,
         stamina: null,
         guard: null,
         wins: state.wins.left,
       },
       right: {
         name: right.name,
-        hp: 1,
-        trail: 1,
+        hp: right.hp,
+        trail: right.trail,
         stamina: null,
         guard: null,
         wins: state.wins.right,
@@ -255,5 +257,7 @@ function sideState(side, spec) {
     figure: spec.figure,
     time: null,
     flash: 0,
+    hp: 1,
+    trail: 1,
   };
 }
