@@ -1408,13 +1408,14 @@ def main():
             return (knee_z + thigh_z) * 0.5 < co.z < waist_z + 0.1 and ax < 0.34
         if legs:
             return pant_hem < co.z < waist_z + 0.1 and 0.015 < ax < 0.34
-        on_torso = shirt_hem < co.z < neck_joint + 0.01 and ax < torso_half + 0.1
-        on_arm = arms and shirt_hem + 0.08 < co.z < neck_joint + 0.08 and torso_half * 0.55 < ax < sleeve_end
+        # Overlap the sleeve and the chest so the armpit and the front placket stay closed.
+        on_torso = shirt_hem < co.z < neck_joint + 0.02 and ax < 0.46
+        on_arm = arms and hip_z - 0.06 < co.z < neck_joint + 0.12 and 0.08 < ax < sleeve_end + 0.04
         return on_torso or on_arm
 
-    tunic = extract_shell(body, "top_tunic", lambda co: cloth_pred(co, True, False), 0.01, outward=0.008)
-    vest = extract_shell(body, "top_vest", lambda co: cloth_pred(co, False, False), 0.01, outward=0.008)
-    jacket = extract_shell(body, "top_jacket", lambda co: cloth_pred(co, True, False), 0.01, outward=0.008)
+    tunic = extract_shell(body, "top_tunic", lambda co: cloth_pred(co, True, False), 0.012, outward=0.012)
+    vest = extract_shell(body, "top_vest", lambda co: cloth_pred(co, False, False), 0.012, outward=0.012)
+    jacket = extract_shell(body, "top_jacket", lambda co: cloth_pred(co, True, False), 0.012, outward=0.012)
     trousers = extract_shell(body, "legs_trousers", lambda co: cloth_pred(co, False, True), 0.009, outward=0.006)
     shorts = extract_shell(body, "legs_shorts", lambda co: cloth_pred(co, False, False, True), 0.009, outward=0.006)
     wraps = extract_shell(
@@ -1437,30 +1438,39 @@ def main():
     )
     collar = build_collar(neck_joint - 0.01, max(0.09, neck_rx * 1.45), max(0.07, neck_rx * 1.15))
 
+    # Close the front placket. The chest bulge otherwise shows through as a light slit.
+    for shirt in (tunic, vest, jacket):
+        if shirt is None:
+            continue
+        for v in shirt.data.vertices:
+            if v.co.y < -0.01 and abs(v.co.x) < 0.22 and shirt_hem < v.co.z < neck_joint:
+                v.co.y -= 0.016
     # A rolled cuff, not a torn sleeve: thicken the left forearm and drop the right hem a little.
     if jacket:
         elbow_z = joints["armL"][2].z
         for v in jacket.data.vertices:
             if v.co.x > sleeve_end * 0.72 and elbow_z - 0.06 < v.co.z < elbow_z + 0.08:
                 v.co.y *= 1.08
-            if -0.2 < v.co.x < -0.05 and hip_z - 0.02 < v.co.z < hip_z + 0.14:
-                v.co.z -= 0.015
 
     z0, z1 = info["z0"], info["z1"]
     front = info["front"]
 
     def hair_region(style):
         def pred(c, n, style=style):
+            # Head only. An upward normal also matches the tops of the arms,
+            # and those faces become a long black streak in the idle pose.
+            if c.z < neck_z - 0.01 or abs(c.x) > 0.16:
+                return False
             u = (c.z - z0) / max(0.001, z1 - z0)
             # The face is the -Y side. Keep every hair style off it.
-            if c.y < front + 0.09:
+            if c.y < front + 0.06:
                 return False
             if style == "crop":
-                return u > 0.72 or n.z > 0.55
+                return u > 0.62 or n.z > 0.45
             if style == "sweep":
-                return u > 0.7 or (c.x > 0.04 and u > 0.58)
+                return u > 0.55 or c.x > 0.02
             if style == "long":
-                return u > 0.62 or c.y > front + 0.12
+                return u > 0.45 or c.y > front + 0.1
             return False
         return pred
 
@@ -1592,7 +1602,7 @@ def main():
         print("bone", bone.name, "len", (bone.tail_local - bone.head_local).length, "align", round(direction.dot(bone.y_axis), 3))
 
     rigid_head = {
-        "hair_crop", "hair_sweep", "hair_knot", "hair_tuft",
+        "hair_crop", "hair_sweep", "hair_long", "hair_knot", "hair_tuft",
         "hat_cap", "hat_wide", "hat_band", "hat_wrap",
         "acc_earring", "mouth",
     }

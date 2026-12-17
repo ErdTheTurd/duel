@@ -706,6 +706,7 @@ async function main() {
   });
   const params = new URLSearchParams(location.search);
   const shot = params.get("shot");
+  if (shot) app.save.you = { ...DEFAULT_FIGURE, name: "Player 1" };
   if (shot === "creator") {
     openCreator("you", "");
     const combo = params.get("combo");
