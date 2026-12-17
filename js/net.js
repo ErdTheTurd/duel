@@ -17,6 +17,22 @@ export function createPlayer(figure) {
   };
 }
 
+let sharedClient = null;
+
+function client() {
+  if (!sharedClient) {
+    sharedClient = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false,
+        detectSessionInUrl: false,
+      },
+      realtime: { params: { eventsPerSecond: 30 } },
+    });
+  }
+  return sharedClient;
+}
+
 /**
  * Join duel:<code> only. Resolves once the channel is subscribed.
  * Call announce() after the room is known to be free and not full.
@@ -25,14 +41,7 @@ export function connectRoom({ code, role, player, onEvent }) {
   const topic = duelChannel(code);
   if (!topic.startsWith("duel:")) return Promise.reject(new Error("bad room"));
 
-  const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
-    auth: {
-      persistSession: false,
-      autoRefreshToken: false,
-      detectSessionInUrl: false,
-    },
-    realtime: { params: { eventsPerSecond: 30 } },
-  });
+  const supabase = client();
   const channel = supabase.channel(topic, {
     config: {
       broadcast: { self: false, ack: false },
@@ -86,6 +95,10 @@ export function connectRoom({ code, role, player, onEvent }) {
     const figure = sanitizeFigure(meta.figure);
     if (!figure) return;
     figure.name = String(meta.name || figure.name || "Player").slice(0, 22);
+    if (role === "host" && meta.role === "host") {
+      if (announced && player.id > meta.id) emit("yield");
+      return;
+    }
     if (role === "host" && meta.role === "guest" && opponentId && opponentId !== meta.id) {
       sendRaw({ type: "full", to: meta.id });
       return;
@@ -136,6 +149,7 @@ export function connectRoom({ code, role, player, onEvent }) {
         if (samples.length > 5) samples.shift();
         const sorted = [...samples].sort((a, b) => a - b);
         offset = sorted[Math.floor(sorted.length / 2)];
+        if (samples.length <= 5) sendRaw({ type: "clock" });
       }
       return;
     }
@@ -190,17 +204,24 @@ export function connectRoom({ code, role, player, onEvent }) {
     sendRaw({ type: "hello", ...publicSelf() });
   }
 
+  let dropped = false;
+  function detach() {
+    if (dropped) return;
+    dropped = true;
+    clearInterval(beatTimer);
+    clearInterval(watchTimer);
+    clearInterval(pingTimer);
+    channel.unsubscribe();
+    supabase.removeChannel(channel);
+  }
+
   function leave() {
     if (closed) return;
     closed = true;
     intentional = true;
-    clearInterval(beatTimer);
-    clearInterval(watchTimer);
-    clearInterval(pingTimer);
     if (open && announced) sendRaw({ type: "bye" });
     channel.untrack();
-    channel.unsubscribe();
-    supabase.removeAllChannels();
+    detach();
   }
 
   function watch() {
@@ -226,8 +247,7 @@ export function connectRoom({ code, role, player, onEvent }) {
       if (settled) return;
       settled = true;
       intentional = true;
-      channel.unsubscribe();
-      supabase.removeAllChannels();
+      detach();
       reject(new Error("timeout"));
     }, 8000);
     channel.subscribe((status) => {
@@ -254,6 +274,8 @@ export function connectRoom({ code, role, player, onEvent }) {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
+        intentional = true;
+        detach();
         reject(new Error(status));
       } else if (status === "CLOSED" && !intentional) {
         emit("closed");
@@ -274,7 +296,7 @@ export function connectRoom({ code, role, player, onEvent }) {
       return performance.now() + (frozen == null ? offset : frozen);
     },
     freeze() {
-      if (role === "guest") frozen = offset;
+      if (role === "guest" && samples.length) frozen = offset;
     },
     thaw() {
       frozen = null;

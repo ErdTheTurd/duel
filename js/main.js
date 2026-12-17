@@ -682,6 +682,7 @@ function loop(now) {
       if (app.net && app.net.role === "host" && app.match && app.match.online && app.match.kind !== "pistols") {
         publishBrawl(app.lastSnap);
       }
+      pulseStart(dt);
       if (app.pendingResult && app.screen === "fight") showResult(app.pendingResult);
     }
     if (app.screen === "fight" && app.hud && app.lastSnap) {
@@ -748,7 +749,14 @@ function closeNet() {
   app.puppet = false;
   app.netBuffer = [];
   app.pendingNetEvents = [];
+  app.clockOk = false;
+  app.guestInput = { seq: 0, light: false, heavy: false, dodge: false, block: false, at: 0 };
+  app.localNet = { seq: 0, light: false, heavy: false, dodge: false, block: false, last: 0, lastBlock: false };
   if (net) net.leave();
+}
+
+function playingFigure() {
+  return app.sessionFigure || app.save.you;
 }
 
 function viewSnap(snap) {
@@ -767,12 +775,13 @@ function onlineHint(kind) {
 }
 
 function openOnline() {
-  if (!app.save.you) {
+  const figure = playingFigure();
+  if (!figure) {
     app.afterCreate = openOnline;
     openCreator("you", "");
     return;
   }
-  app.save.you.name = app.save.you.name || "Player 1";
+  figure.name = figure.name || "Player 1";
   closeNet();
   app.screen = "online";
   app.mode = null;
@@ -780,10 +789,10 @@ function openOnline() {
   setSky("title");
   app.yard = buildYard("title");
   scene.add(app.yard);
-  const figure = spawnFigure(app.save.you, null);
-  figure.root.position.set(0.55, 0, 0.05);
-  figure.root.rotation.y = Math.PI / 2 - 0.5;
-  figure.useBook("pistols");
+  const shown = spawnFigure(figure, null);
+  shown.root.position.set(0.55, 0, 0.05);
+  shown.root.rotation.y = Math.PI / 2 - 0.5;
+  shown.useBook("pistols");
   frameCamera([1.7, 1.42, 6.4], [1.55, 1.05, 0]);
   paintOnline("");
 }
@@ -806,7 +815,12 @@ function onNetEvent(ev) {
     if (app.net) showGone("Opponent left");
     return;
   }
+  if (ev.type === "yield") {
+    if (app.net) showGone("Room full");
+    return;
+  }
   if (ev.type === "closed") {
+    if (app.probe) app.probe.closed = true;
     if (app.net) showGone("Disconnected");
     return;
   }
@@ -819,7 +833,7 @@ function onNetEvent(ev) {
 
 async function beginSession(code, role) {
   const gen = ++app.netGen;
-  const player = createPlayer(app.save.you);
+  const player = createPlayer(playingFigure());
   const session = await connectRoom({
     code,
     role,
@@ -836,8 +850,21 @@ async function beginSession(code, role) {
   return { session, gen };
 }
 
+function failedProbe(begun, probe) {
+  if (begun.gen !== app.netGen) {
+    begun.session.leave();
+    return true;
+  }
+  if (probe.closed) {
+    begun.session.leave();
+    showGone("Disconnected");
+    return true;
+  }
+  return false;
+}
+
 async function createRoom(fixed) {
-  if (!app.save.you) {
+  if (!playingFigure()) {
     app.afterCreate = openOnline;
     openCreator("you", "");
     return;
@@ -859,10 +886,7 @@ async function createRoom(fixed) {
       await delay(800);
       app.probe = null;
       app.joining = null;
-      if (begun.gen !== app.netGen) {
-        begun.session.leave();
-        return;
-      }
+      if (failedProbe(begun, probe)) return;
       const taken = probe.full || begun.session.others().length > 0;
       if (taken) {
         begun.session.leave();
@@ -895,7 +919,7 @@ async function joinRoom(raw) {
     paintOnline("Room not found", raw);
     return;
   }
-  if (!app.save.you) {
+  if (!playingFigure()) {
     app.afterCreate = () => joinRoom(code);
     openCreator("you", "");
     return;
@@ -914,10 +938,7 @@ async function joinRoom(raw) {
     await delay(1800);
     app.probe = null;
     app.joining = null;
-    if (begun.gen !== app.netGen) {
-      begun.session.leave();
-      return;
-    }
+    if (failedProbe(begun, probe)) return;
     const others = begun.session.others();
     if (probe.full || others.length >= 2) {
       begun.session.leave();
@@ -963,7 +984,7 @@ function paintLobby() {
   renderLobby(ui, {
     code: app.roomCode,
     role: app.net.role,
-    youName: app.save.you.name || "Player 1",
+    youName: (playingFigure() && playingFigure().name) || "Player 1",
     opponentName: opp ? opp.name : "",
     kind: app.duelKind || "pistols",
   }, {
@@ -997,7 +1018,7 @@ function drawLobby() {
   setSky("title");
   app.yard = buildYard("title");
   scene.add(app.yard);
-  const you = spawnFigure(app.save.you, null);
+  const you = spawnFigure(playingFigure(), null);
   you.useBook("pistols");
   you.root.position.set(0.55, 0, 0.05);
   you.root.rotation.y = Math.PI / 2 - 0.5;
@@ -1037,6 +1058,10 @@ function handleNetMessage(msg) {
   if (!app.net || !msg) return;
   const opp = app.net.opponent();
   const fromPeer = Boolean(opp && msg.from === opp.id);
+  if (msg.type === "clock" && app.net.role === "host" && fromPeer) {
+    app.clockOk = true;
+    return;
+  }
   if (msg.type === "input") {
     if (app.net.role === "host" && fromPeer) acceptGuestInput(msg);
     return;
@@ -1082,7 +1107,13 @@ function acceptGuestInput(msg) {
 
 function pollGuest() {
   const bag = app.guestInput;
-  if (performance.now() - bag.at > 450) bag.block = false;
+  const age = performance.now() - bag.at;
+  if (age > 450) bag.block = false;
+  if (age > 200) {
+    bag.light = false;
+    bag.heavy = false;
+    bag.dodge = false;
+  }
   const cmd = {
     light: bag.light,
     heavy: bag.heavy,
@@ -1145,7 +1176,7 @@ function publishBrawl(snap) {
   app.pendingEvents.push(...(snap.events || []));
   const poseKey = `${app.poses.left.n}:${app.poses.right.n}`;
   const now = performance.now();
-  const urgent = app.pendingEvents.length > 0 || poseKey !== app.lastPoseKey;
+  const urgent = app.pendingEvents.length > 0 || poseKey !== app.lastPoseKey || snap.ended;
   if (!urgent && now - app.lastPub < 80) return;
   app.lastPub = now;
   app.lastPoseKey = poseKey;
@@ -1192,8 +1223,8 @@ function applyPuppet(msg) {
   }
   if (msg.snap.events) app.pendingNetEvents.push(...msg.snap.events);
   if (msg.snap.ended && !app.pendingResult) {
-    const leftWins = msg.snap.left.wins;
-    const rightWins = msg.snap.right.wins;
+    const leftWins = Math.max(0, Math.round(Number(msg.snap.left.wins) || 0));
+    const rightWins = Math.max(0, Math.round(Number(msg.snap.right.wins) || 0));
     const winner = leftWins >= 2 || leftWins > rightWins ? "left" : "right";
     app.pendingResult = {
       winner,
@@ -1201,7 +1232,7 @@ function applyPuppet(msg) {
       kind: msg.snap.kind,
       hotseat: false,
       online: true,
-      youName: app.save.you.name,
+      youName: playingFigure().name,
       rivalName: app.net && app.net.opponent() ? app.net.opponent().name : "Player",
     };
   }
@@ -1222,8 +1253,11 @@ function startOnlineMatch(kind, fromNet) {
     return;
   }
   if (app.screen === "fight" && app.match && app.match.online && app.match.kind === kind && !app.pendingResult) return;
-  const you = app.save.you;
+  const you = playingFigure();
+  if (!you) return;
   you.name = you.name || "Player 1";
+  app.startLeft = 4;
+  app.startPulse = 0;
   const rival = sanitizeFigure(opp.figure);
   rival.name = opp.name || rival.name || "Player 2";
   const host = app.net.role === "host";
@@ -1280,6 +1314,12 @@ function startOnlineMatch(kind, fromNet) {
       now: () => (app.net ? app.net.now() : performance.now()),
       freeze: () => app.net && app.net.freeze(),
       thaw: () => app.net && app.net.thaw(),
+      ...(host ? {
+        ready: () => Boolean(app.clockOk),
+        onWaitFail: () => {
+          if (app.screen === "fight") showGone("Disconnected");
+        },
+      } : {}),
       leftName: hostName,
       rightName: guestName,
       peerId: () => (app.net && app.net.opponent() ? app.net.opponent().id : ""),
@@ -1333,7 +1373,16 @@ function applyLook(params) {
   const clean = sanitizeFigure(next);
   if (!clean) return;
   if (!clean.name) clean.name = "Player 1";
-  app.save.you = clean;
+  app.sessionFigure = clean;
+}
+
+function pulseStart(dt) {
+  if (!app.net || app.net.role !== "host" || !app.match || !app.match.online || !app.startLeft) return;
+  app.startPulse += dt;
+  if (app.startPulse < 0.35) return;
+  app.startPulse = 0;
+  app.startLeft -= 1;
+  app.net.send({ type: "start", kind: app.match.kind });
 }
 
 async function main() {
@@ -1390,10 +1439,8 @@ async function main() {
     if (!app.save.you) app.save.you = { ...DEFAULT_FIGURE, name: "Player 1" };
     startMatch(shot);
   } else if (online === "host") {
-    if (!app.save.you) app.save.you = { ...DEFAULT_FIGURE, name: "Player 1" };
     createRoom(params.get("room") || "");
   } else if (online === "join") {
-    if (!app.save.you) app.save.you = { ...DEFAULT_FIGURE, name: "Player 1" };
     joinRoom(params.get("room") || "");
   } else showTitle();
   boot.hidden = true;

@@ -274,12 +274,13 @@ export function renderRules(root, actions) {
         </section>
         <section>
           <h3>Match</h3>
-          <p>Best of 3. Esc pauses. M toggles sound.</p>
+          <p>Best of 3. Esc pauses a local match. M toggles sound.</p>
         </section>
         <section>
           <h3>Online</h3>
           <p>Create Room or Join Room, then the host picks the duel.</p>
           <p>Pistols: Space. Swords and fists: J attack, K heavy, L block, Space dodge.</p>
+          <p>Menu leaves the match. Esc does not pause online.</p>
         </section>
       </article>
     </div>
@@ -287,15 +288,20 @@ export function renderRules(root, actions) {
   bind(root, { close: actions.close, mute: actions.mute });
 }
 
+function whole(value) {
+  const n = Number(value);
+  return Number.isFinite(n) ? String(Math.max(0, Math.round(n))) : "0";
+}
+
 export function renderResult(root, model, actions) {
-  const score = `${model.wins.left} - ${model.wins.right}`;
+  const score = `${whole(model.wins && model.wins.left)} - ${whole(model.wins && model.wins.right)}`;
   let title = "You lose";
   if (model.hotseat) title = model.youWon ? "Player 1 wins" : "Player 2 wins";
   else if (model.youWon) title = "You win";
   root.innerHTML = `
     <div class="result">
       <article class="poster result-card">
-        <p class="kicker">${escapeHtml(model.modeLabel)} ${score}</p>
+        <p class="kicker">${escapeHtml(model.modeLabel)} ${escapeHtml(score)}</p>
         <h2 class="wordmark small" data-field="result-title"><span>${escapeHtml(title)}</span></h2>
         <div class="stack">
           <button type="button" class="btn primary" data-action="again">Rematch</button>

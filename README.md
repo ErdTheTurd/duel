@@ -29,8 +29,8 @@ Pages is not enabled. To publish later:
 
 - Play, Character, Settings.
 - Opponent is CPU, Player 2, or Online.
-- Online: Create Room, share the room code, or Join Room. The host picks pistols, swords, or fists. Two players. Each person uses the Player 1 keys (Space for pistols; J, K, L, and Space for swords and fists).
-- Esc pauses. M toggles sound.
+- Online: Create Room, share the room code, or Join Room. The host picks pistols, swords, or fists. Two players. Each person uses the Player 1 keys (Space for pistols; J, K, L, and Space for swords and fists). Menu leaves an online match.
+- Esc pauses a local match. M toggles sound.
 - Characters are saved in this browser (`localStorage`).
 
 **Pistols**

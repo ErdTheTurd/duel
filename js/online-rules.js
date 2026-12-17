@@ -40,7 +40,8 @@ export function judgePistol({ leftTime, rightTime, leftFoul, rightFoul }) {
   }
   const lt = shotTime(leftTime);
   const rt = shotTime(rightTime);
-  if (Math.abs(lt - rt) < TIE_GAP) {
+  const gapMs = Math.abs(Math.round(lt * 1000) - Math.round(rt * 1000));
+  if (gapMs < 30) {
     return { winner: null, reason: "split", banner: { title: "Tie", sub: "", kind: "info" } };
   }
   const winner = lt < rt ? "left" : "right";

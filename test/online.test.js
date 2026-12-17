@@ -36,6 +36,11 @@ function testJudge() {
   const early = judgePistol({ leftTime: -0.2, rightTime: 0.1, leftFoul: false, rightFoul: false });
   assert.equal(early.winner, "right");
   assert.equal(early.reason, "foul");
+  const edgeMs = judgePistol({ leftTime: 0.32, rightTime: 0.35, leftFoul: false, rightFoul: false });
+  assert.equal(edgeMs.winner, "left");
+  assert.equal(edgeMs.reason, "shot");
+  const inside = judgePistol({ leftTime: 0.32, rightTime: 0.349, leftFoul: false, rightFoul: false });
+  assert.equal(inside.winner, null);
 }
 
 function testSeat() {

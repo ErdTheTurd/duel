@@ -39,6 +39,11 @@ export function createNetPistols(opts) {
     repeat: null,
     repeatT: 0,
     resolved: false,
+    attempt: 0,
+    armed: false,
+    waitT: 0,
+    lastResolve: null,
+    resolveSend: 0,
   };
 
   function fig(side) {
@@ -91,8 +96,10 @@ export function createNetPistols(opts) {
     state.match = false;
     state.resolved = false;
     state.foulWait = 0;
+    state.attempt = msg.attempt || state.attempt;
     state.repeat = null;
     state.repeatT = 0;
+    state.lastResolve = null;
     state.t = 0;
     state.banner = { title: `Round ${state.round}`, sub: "", kind: "info" };
     hideGuns();
@@ -102,6 +109,7 @@ export function createNetPistols(opts) {
   }
 
   function arm(round, wins, hp) {
+    state.attempt += 1;
     const t = opts.now();
     const holdFor = opts.quick ? 0.45 : 1.35 + Math.random() * 2.05;
     const holdAt = t + 1050;
@@ -120,6 +128,7 @@ export function createNetPistols(opts) {
       holdAt,
       drawAt,
       feintAt,
+      attempt: state.attempt,
     };
     applySchedule(msg);
     opts.send(msg);
@@ -150,12 +159,16 @@ export function createNetPistols(opts) {
       hp,
       match: wins.left >= 2 || wins.right >= 2,
       round: state.round,
+      attempt: state.attempt,
     };
+    state.lastResolve = msg;
+    state.resolveSend = 0;
     applyResolve(msg);
     opts.send(msg);
   }
 
   function applyResolve(msg) {
+    if (msg.attempt !== state.attempt) return;
     if (state.phase === "resolve" || state.phase === "end" || state.ended) return;
     const prevHp = { left: state.hp.left, right: state.hp.right };
     state.phase = "resolve";
@@ -235,7 +248,7 @@ export function createNetPistols(opts) {
       showGun(me);
       fig(me).play("foul");
       pushEvent({ type: "foul", side: me });
-      state.repeat = { type: "foul", side: me };
+      state.repeat = { type: "foul", side: me, attempt: state.attempt };
       state.repeatT = 0;
       opts.send(state.repeat);
       if (role === "host") state.foulWait = 0.18;
@@ -248,13 +261,14 @@ export function createNetPistols(opts) {
     showGun(me);
     fig(me).play("draw");
     pushEvent({ type: "shot", side: me });
-    state.repeat = { type: "shot", side: me, time: reaction };
+    state.repeat = { type: "shot", side: me, time: reaction, attempt: state.attempt };
     state.repeatT = 0;
     opts.send(state.repeat);
   }
 
   function noteRemote(kind, msg) {
     if (!peer() || msg.from !== peer()) return;
+    if (msg.attempt !== state.attempt) return;
     const side = role === "host" ? "right" : "left";
     if (kind === "foul") {
       if (state[`${side}Foul`]) return;
@@ -303,6 +317,16 @@ export function createNetPistols(opts) {
     if (poll.shoot) localShoot();
     const t = opts.now();
 
+    if (role === "host" && !state.armed) {
+      if (!opts.ready || opts.ready()) {
+        arm(1, { left: 0, right: 0 }, { left: 1, right: 1 });
+        state.armed = true;
+      } else {
+        state.waitT += dt;
+        if (state.waitT > 4 && opts.onWaitFail) opts.onWaitFail();
+      }
+    }
+
     if (state.repeat && (state.phase === "hold" || state.phase === "live")) {
       state.repeatT += dt;
       if (state.repeatT > 0.15) {
@@ -339,6 +363,13 @@ export function createNetPistols(opts) {
 
     if (state.phase === "resolve") {
       state.t += dt;
+      if (role === "host" && state.lastResolve) {
+        state.resolveSend += dt;
+        if (state.resolveSend > 0.25) {
+          state.resolveSend = 0;
+          opts.send(state.lastResolve);
+        }
+      }
       if (state.t > 1.65) {
         if (state.match || state.wins.left >= 2 || state.wins.right >= 2) {
           if (role === "host" || state.match) endMatch();
@@ -390,7 +421,10 @@ export function createNetPistols(opts) {
   hideGuns();
   fig("left").play("idle");
   fig("right").play("idle");
-  if (role === "host") arm(1, { left: 0, right: 0 }, { left: 1, right: 1 });
+  if (role === "host" && typeof opts.ready !== "function") {
+    arm(1, { left: 0, right: 0 }, { left: 1, right: 1 });
+    state.armed = true;
+  }
 
   return { update, snapshot, ingest };
 }
