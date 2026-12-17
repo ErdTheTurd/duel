@@ -626,6 +626,72 @@ h1, h2, h3 {
 
 .fight-mute { top: auto; bottom: 2.4vh; }
 
+.fight-leave {
+  top: auto;
+  left: auto;
+  right: 7.2rem;
+  bottom: 2.4vh;
+}
+
+.lobby {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.lobby .yard-sign { pointer-events: auto; }
+
+.online-menu {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+.online-sheet {
+  position: relative;
+  top: auto;
+  right: auto;
+  bottom: auto;
+  width: min(420px, 92vw);
+  max-height: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+  transform: rotate(-0.6deg);
+}
+
+.online-sheet h2 { margin: 0; font-size: 42px; }
+.online-sheet .btn.primary { width: 100%; }
+.join-row { display: flex; flex-direction: column; align-items: flex-start; gap: 0.55rem; width: 100%; }
+.join-row .field { width: 100%; margin-top: 0; }
+
+.room-code {
+  font-family: "Rowdies", sans-serif;
+  font-size: 40px;
+  letter-spacing: 0.12em;
+  margin: 0.1rem 0 0.2rem;
+}
+
+.lobby-sign { width: min(300px, 88vw); }
+.lobby-sign .segment { flex-wrap: wrap; }
+.lobby-sign .note { margin: 0.15rem 0; }
+
+.note {
+  margin: 0.35rem 0 0;
+  background: var(--parchment);
+  border: 3px solid var(--ink);
+  padding: 0.3rem 0.45rem;
+}
+
+.notice-card h2 {
+  margin: 0 0 0.8rem;
+  font-size: clamp(36px, 5vw, 52px);
+  line-height: 0.95;
+  text-transform: uppercase;
+}
+
 .floater {
   position: absolute;
   font-family: "Rowdies", sans-serif;

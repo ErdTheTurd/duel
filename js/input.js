@@ -5,7 +5,7 @@ let attached = false;
 
 function swallow(event) {
   const tag = event.target && event.target.tagName;
-  if (tag === "INPUT" || tag === "TEXTAREA") return false;
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "BUTTON" || tag === "A") return false;
   return ["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Enter"].includes(event.code);
 }
 

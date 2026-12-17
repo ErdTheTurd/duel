@@ -147,6 +147,7 @@ export function renderSelect(root, model, actions) {
         <div class="segment">
           <button type="button" class="choice ${model.hotseat ? "" : "is-selected"}" data-action="ai" aria-pressed="${!model.hotseat}">CPU</button>
           <button type="button" class="choice ${model.hotseat ? "is-selected" : ""}" data-action="hot" aria-pressed="${model.hotseat}">Player 2</button>
+          <button type="button" class="choice" data-action="online">Online</button>
         </div>
         <button type="button" class="btn tiny" data-action="second">Edit Player 2</button>
       </div>
@@ -159,6 +160,7 @@ export function renderSelect(root, model, actions) {
     fists: () => actions.pick("fists"),
     ai: () => actions.chair(false),
     hot: () => actions.chair(true),
+    online: actions.online,
     second: actions.second,
   });
 }
@@ -272,7 +274,13 @@ export function renderRules(root, actions) {
         </section>
         <section>
           <h3>Match</h3>
-          <p>Best of 3. Esc pauses. M toggles sound.</p>
+          <p>Best of 3. Esc pauses a local match. M toggles sound.</p>
+        </section>
+        <section>
+          <h3>Online</h3>
+          <p>Create Room or Join Room, then the host picks the duel.</p>
+          <p>Pistols: Space. Swords and fists: J attack, K heavy, L block, Space dodge.</p>
+          <p>Menu leaves the match. Esc does not pause online.</p>
         </section>
       </article>
     </div>
@@ -280,16 +288,21 @@ export function renderRules(root, actions) {
   bind(root, { close: actions.close, mute: actions.mute });
 }
 
+function whole(value) {
+  const n = Number(value);
+  return Number.isFinite(n) ? String(Math.max(0, Math.round(n))) : "0";
+}
+
 export function renderResult(root, model, actions) {
-  const score = `${model.wins.left} - ${model.wins.right}`;
+  const score = `${whole(model.wins && model.wins.left)} - ${whole(model.wins && model.wins.right)}`;
   let title = "You lose";
   if (model.hotseat) title = model.youWon ? "Player 1 wins" : "Player 2 wins";
   else if (model.youWon) title = "You win";
   root.innerHTML = `
     <div class="result">
       <article class="poster result-card">
-        <p class="kicker">${escapeHtml(model.modeLabel)} ${score}</p>
-        <h2 class="wordmark small"><span>${escapeHtml(title)}</span></h2>
+        <p class="kicker">${escapeHtml(model.modeLabel)} ${escapeHtml(score)}</p>
+        <h2 class="wordmark small" data-field="result-title"><span>${escapeHtml(title)}</span></h2>
         <div class="stack">
           <button type="button" class="btn primary" data-action="again">Rematch</button>
           <button type="button" class="btn" data-action="leave">Menu</button>
@@ -336,6 +349,7 @@ export function mountHud(root, actions) {
       </div>
       <p class="hint" data-field="hint"></p>
       <button type="button" class="mute fight-mute" data-action="mute">Sound</button>
+      ${actions.online ? `<button type="button" class="mute fight-leave" data-action="quit">Menu</button>` : ""}
       <div class="modal pause" data-field="pause" hidden>
         <article class="poster">
           <h2>Paused</h2>
@@ -470,6 +484,90 @@ function escapeHtml(value) {
 
 function escapeAttr(value) {
   return escapeHtml(value).replaceAll('"', "&quot;");
+}
+
+const DUEL_LABEL = { pistols: "Pistols", swords: "Swords", fists: "Fists" };
+
+export function renderOnline(root, model, actions) {
+  root.innerHTML = `
+    <div class="online-menu" data-screen="online">
+      <article class="sheet online-sheet">
+        <header class="sheet-head">
+          <button type="button" class="btn tiny" data-action="back">Menu</button>
+          <h2>Online</h2>
+        </header>
+        <button type="button" class="btn primary" data-action="create">Create Room</button>
+        <form class="join-row" autocomplete="off">
+          <label class="field">
+            <span>Room code</span>
+            <input name="room-code" maxlength="6" autocapitalize="characters" spellcheck="false" placeholder="Code" value="${escapeAttr(model.code || "")}" />
+          </label>
+          <button type="submit" class="btn" data-action="join">Join Room</button>
+        </form>
+        ${model.error ? `<p class="note">${escapeHtml(model.error)}</p>` : ""}
+      </article>
+    </div>
+  `;
+  const form = root.querySelector("form");
+  const input = root.querySelector("input");
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    actions.join(input.value);
+  });
+  bind(root, {
+    back: actions.back,
+    create: actions.create,
+    join: () => actions.join(input.value),
+  });
+}
+
+export function renderLobby(root, model, actions) {
+  const waiting = !model.opponentName;
+  const kind = DUEL_LABEL[model.kind] || "Pistols";
+  root.innerHTML = `
+    <div class="lobby" data-screen="lobby" data-role="${model.role}" data-kind="${model.kind || "pistols"}">
+      <aside class="yard-sign lobby-sign">
+        <p class="kicker">Online</p>
+        <p class="fine">Room code</p>
+        <p class="room-code" data-field="code">${escapeHtml(model.code)}</p>
+        <button type="button" class="btn tiny" data-action="copy">Copy</button>
+        <p class="who" data-field="you">${escapeHtml(model.youName || "")}</p>
+        <p class="note" data-field="status">${waiting ? "Waiting for opponent" : escapeHtml(model.opponentName)}</p>
+        ${model.role === "host" && !waiting ? `
+          <div class="segment">
+            <button type="button" class="choice ${model.kind === "pistols" ? "is-selected" : ""}" data-action="pistols">Pistols</button>
+            <button type="button" class="choice ${model.kind === "swords" ? "is-selected" : ""}" data-action="swords">Swords</button>
+            <button type="button" class="choice ${model.kind === "fists" ? "is-selected" : ""}" data-action="fists">Fists</button>
+          </div>
+          <button type="button" class="btn primary" data-action="start">Start</button>
+        ` : ""}
+        ${model.role === "guest" && !waiting ? `<p class="note">${kind}</p><p class="note">Waiting for host</p>` : ""}
+        <button type="button" class="btn tiny" data-action="back">Menu</button>
+      </aside>
+    </div>
+  `;
+  bind(root, {
+    back: actions.back,
+    copy: () => actions.copy(model.code),
+    pistols: () => actions.pick("pistols"),
+    swords: () => actions.pick("swords"),
+    fists: () => actions.pick("fists"),
+    start: actions.start,
+  });
+}
+
+export function renderNotice(root, model, actions) {
+  root.innerHTML = `
+    <div class="result" data-screen="notice">
+      <article class="poster result-card notice-card">
+        <h2 data-field="notice">${escapeHtml(model.title)}</h2>
+        <div class="stack">
+          <button type="button" class="btn primary" data-action="leave">Menu</button>
+        </div>
+      </article>
+    </div>
+  `;
+  bind(root, { leave: actions.leave });
 }
 
 export const HINTS = {
