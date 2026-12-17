@@ -1,6 +1,6 @@
 # Duel
 
-A browser duel. Make a character, then play pistols, swords, or fists. Best of 3 against the CPU, or Player 2 on the same keyboard.
+A browser duel. Make a character, then play pistols, swords, or fists. Best of 3 against the CPU, Player 2 on the same keyboard, or a friend online.
 
 ## Play locally
 
@@ -28,7 +28,8 @@ Pages is not enabled. To publish later:
 **Menu**
 
 - Play, Character, Settings.
-- Opponent is CPU or Player 2.
+- Opponent is CPU, Player 2, or Online.
+- Online: Create Room, share the room code, or Join Room. The host picks pistols, swords, or fists. Two players. Each person uses the Player 1 keys (Space for pistols; J, K, L, and Space for swords and fists).
 - Esc pauses. M toggles sound.
 - Characters are saved in this browser (`localStorage`).
 
@@ -61,5 +62,6 @@ Body, skin, hair, face, clothes, and hat. Drag to turn. Player 2 can have a sepa
 ## Credits
 
 - three.js r170, MIT. See `vendor/three/LICENSE`.
+- @supabase/supabase-js 2.119.2, MIT. See `vendor/supabase.LICENSE`. Used for online rooms only. The browser uses the publishable key. Rooms are Supabase Realtime channels named `duel:` plus the room code. No game tables.
 - Rowdies by Jaikishan Patel, SIL Open Font License. See `fonts/LICENSE-rowdies.txt`.
 - Literata by the Literata Project Authors, SIL Open Font License. See `fonts/LICENSE-literata.txt`.
