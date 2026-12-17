@@ -114,21 +114,52 @@ function luminance(hex) {
 
 const SHIRT_COLORS = ["paper", "clay", "pine", "ink", "dust"];
 
-/** A shirt that sits too close to the skin reads as bare skin. */
+function channelDistance(a, b) {
+  const parse = (hex) => {
+    const value = parseInt(String(hex).slice(1), 16);
+    return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
+  };
+  const [ar, ag, ab] = parse(a);
+  const [br, bg, bb] = parse(b);
+  return Math.hypot(ar - br, ag - bg, ab - bb);
+}
+
+/** Far enough that a garment cannot read as bare skin. Ink is excluded: it vanishes on the dark wall. */
+function readable(skinHex, clothHex) {
+  return channelDistance(skinHex, clothHex) >= 48
+    && Math.abs(luminance(skinHex) - luminance(clothHex)) >= 0.1
+    && luminance(clothHex) > 0.08;
+}
+
+const SHIRT_FALLBACK = ["clay", "pine", "dust", "paper"];
+const PANTS_DARK = ["umber", "pine", "clay", "dust"];
+const PANTS_LIGHT_SKIN = ["clay", "pine", "umber", "dust"];
+
+/** Keep an orange or green shirt. Do not rewrite it to black. */
 export function clothForSkin(skinKey, clothKey) {
   const skin = SKIN[skinKey] || SKIN.amber;
   const key = CLOTH[clothKey] ? clothKey : "clay";
-  if (Math.abs(luminance(skin) - luminance(CLOTH[key])) >= 0.12) return key;
-  let best = "pine";
+  if (readable(skin, CLOTH[key])) return key;
+  let best = "clay";
   let gap = -1;
-  for (const candidate of SHIRT_COLORS) {
-    const next = Math.abs(luminance(skin) - luminance(CLOTH[candidate]));
-    if (next > gap) {
+  for (const candidate of SHIRT_FALLBACK) {
+    const next = channelDistance(skin, CLOTH[candidate]);
+    if (readable(skin, CLOTH[candidate]) && next > gap) {
       gap = next;
       best = candidate;
     }
   }
   return best;
+}
+
+/** Dark pants that stay off the skin and off a pure-black wall. */
+export function pantsForSkin(skinKey) {
+  const skin = SKIN[skinKey] || SKIN.amber;
+  const order = luminance(skin) < 0.28 ? PANTS_LIGHT_SKIN : PANTS_DARK;
+  for (const key of order) {
+    if (readable(skin, CLOTH[key])) return key;
+  }
+  return "pine";
 }
 
 export function applyPalette(root = document.documentElement) {

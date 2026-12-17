@@ -108,6 +108,18 @@ export function makeFigureToon(hex) {
   });
 }
 
+/** Shirt and pants. No grit, so the cel step stays a flat band instead of a speckle. */
+export function makeClothToon(hex) {
+  const mat = new THREE.MeshToonMaterial({
+    color: hex,
+    gradientMap: figureRamp,
+  });
+  mat.polygonOffset = true;
+  mat.polygonOffsetFactor = -2;
+  mat.polygonOffsetUnits = -2;
+  return mat;
+}
+
 /** Skin on the head stays in the light bands so a face never reads as a black oval. */
 export function makeFaceToon(hex) {
   return new THREE.MeshToonMaterial({

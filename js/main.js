@@ -706,6 +706,7 @@ async function main() {
   });
   const params = new URLSearchParams(location.search);
   const shot = params.get("shot");
+  if (shot) app.save.you = { ...DEFAULT_FIGURE, name: "Player 1" };
   if (shot === "creator") {
     openCreator("you", "");
     const combo = params.get("combo");
@@ -718,8 +719,12 @@ async function main() {
       rebuildCreatorFigure();
     }
     const build = params.get("build");
-    if (build === "lean" || build === "sturdy" || build === "broad") {
-      app.draft.build = build;
+    if (build === "lean" || build === "sturdy" || build === "broad") app.draft.build = build;
+    const skin = params.get("skin");
+    if (skin === "porcelain" || skin === "sand" || skin === "amber" || skin === "umber" || skin === "deep") {
+      app.draft.skin = skin;
+    }
+    if (build || skin) {
       rebuildCreatorFigure();
       renderCreator(ui, { which: app.which, draft: app.draft, hint: "" }, creatorActions());
     }

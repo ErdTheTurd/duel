@@ -422,21 +422,89 @@ def sculpt_proportions(obj):
     obj.data.update()
 
 
-def clean_shell(obj):
+def clean_shell(obj, fill_holes=True):
     bm = bmesh.new()
     bm.from_mesh(obj.data)
     bm.normal_update()
     loose = [v for v in bm.verts if not v.link_faces]
     if loose:
         bmesh.ops.delete(bm, geom=loose, context="VERTS")
-    boundary = [e for e in bm.edges if e.is_boundary]
-    if boundary:
-        bmesh.ops.holes_fill(bm, edges=boundary, sides=12)
+    # Filling every open edge spans a ngon across the chest and shades as a blotch.
+    if fill_holes:
+        boundary = [e for e in bm.edges if e.is_boundary]
+        small = [e for e in boundary if len(e.link_loops) <= 1]
+        if small and len(small) <= 16:
+            bmesh.ops.holes_fill(bm, edges=small, sides=8)
     bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
     bm.to_mesh(obj.data)
     bm.free()
     for poly in obj.data.polygons:
         poly.use_smooth = True
+
+
+def keep_outer_shell(obj):
+    """Drop the inner solidify wall so the shirt is one surface and cannot z-fight itself."""
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    bm.faces.ensure_lookup_table()
+    bm.normal_update()
+    inner = []
+    for face in bm.faces:
+        center = face.calc_center_median()
+        outward = Vector((center.x, center.y, 0.0))
+        if outward.length < 1e-5:
+            outward = Vector((0.0, -1.0, 0.0))
+        else:
+            outward.normalize()
+        if face.normal.dot(outward) < -0.15:
+            inner.append(face)
+    if inner and len(inner) < len(bm.faces) * 0.75:
+        bmesh.ops.delete(bm, geom=inner, context="FACES")
+    bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
+    bm.to_mesh(obj.data)
+    bm.free()
+
+
+def smooth_cloth_normals(obj, iterations=12):
+    """Smooth, then snap normals to a few directions so cel bands stay flat."""
+    mesh = obj.data
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    bm.normal_update()
+    normals = {v.index: v.normal.copy() for v in bm.verts}
+    for _ in range(iterations):
+        nxt = {}
+        for v in bm.verts:
+            acc = normals[v.index].copy()
+            for edge in v.link_edges:
+                acc += normals[edge.other_vert(v).index]
+            if acc.length < 1e-8:
+                acc = Vector((0.0, -1.0, 0.0))
+            nxt[v.index] = acc.normalized()
+        normals = nxt
+    snaps = [
+        Vector((0.0, -1.0, 0.25)),
+        Vector((0.0, 1.0, 0.15)),
+        Vector((1.0, -0.15, 0.1)),
+        Vector((-1.0, -0.15, 0.1)),
+        Vector((0.55, -0.8, 0.2)),
+        Vector((-0.55, -0.8, 0.2)),
+        Vector((0.55, 0.75, 0.15)),
+        Vector((-0.55, 0.75, 0.15)),
+        Vector((0.0, -0.2, 1.0)),
+        Vector((0.0, 0.2, -1.0)),
+    ]
+    snaps = [d.normalized() for d in snaps]
+    ordered = []
+    for i in range(len(mesh.vertices)):
+        n = normals[i]
+        ordered.append(max(snaps, key=lambda d: n.dot(d)))
+    bm.free()
+    try:
+        mesh.use_auto_smooth = True
+    except Exception:
+        pass
+    mesh.normals_split_custom_set_from_vertices(ordered)
 
 
 def extract_shell(src, name, pred, thickness, outward=0.004):
@@ -458,7 +526,9 @@ def extract_shell(src, name, pred, thickness, outward=0.004):
     mod.thickness = thickness
     mod.offset = 1.0
     apply_modifier(obj, mod.name)
-    clean_shell(obj)
+    clean_shell(obj, fill_holes=False)
+    keep_outer_shell(obj)
+    smooth_cloth_normals(obj)
     return obj
 
 
@@ -520,37 +590,52 @@ def ribbon(name, points, width, depth):
 
 
 def build_hat(kind, crown, radius):
-    """A low crown with a brim. Cap is a short hat; wide is the same hat with a broader brim."""
+    """Closed low crown and an even brim. Built from rings so the brim is not a torn cone."""
     bm = bmesh.new()
-    crown_h = 0.048 if kind == "cap" else 0.055
-    brim = radius * (0.7 if kind == "cap" else 1.2)
-    rx = radius * 0.96
-    ry = radius * 0.86
-    bmesh.ops.create_cone(
-        bm,
-        cap_ends=True,
-        segments=16,
-        radius1=rx,
-        radius2=rx * 0.9,
-        depth=crown_h,
-    )
-    for v in bm.verts:
-        v.co.z += crown + crown_h * 0.55
-        v.co.y *= ry / max(rx, 0.001)
-    bm.normal_update()
-    bottom = [f for f in bm.faces if f.normal.z < -0.5]
-    caps, _ = extrude(bm, bottom, Vector((0, 0, -0.006)), 1.0)
-    for v in cap_verts(caps):
-        horiz = Vector((v.co.x, v.co.y, 0))
-        if horiz.length > 1e-4:
-            v.co += horiz.normalized() * brim
-        # The front brim lifts so the eyes stay visible.
-        if v.co.y < 0:
-            v.co.z += 0.032 if kind == "cap" else 0.04
-    tilt = Euler((math.radians(8), math.radians(-4), math.radians(2)), "XYZ").to_matrix()
-    origin = Vector((0, 0, crown))
+    segs = 24
+    crown_h = 0.04 if kind == "cap" else 0.046
+    brim_w = radius * (0.52 if kind == "cap" else 0.92)
+    rx = max(0.07, radius * 0.88)
+    ry = rx * 0.9
+    base = crown + 0.008
+
+    def oval(z, sx, sy, front_lift=0.0):
+        ring = []
+        for i in range(segs):
+            a = (i / segs) * math.tau
+            x = math.cos(a) * sx
+            y = math.sin(a) * sy
+            zz = z
+            if front_lift and y < 0:
+                zz += front_lift * (-y / max(sy, 0.001))
+            ring.append(bm.verts.new((x, y, zz)))
+        return ring
+
+    def bridge(lower, upper):
+        for i in range(segs):
+            j = (i + 1) % segs
+            bm.faces.new((lower[i], lower[j], upper[j], upper[i]))
+
+    brim_sx = rx + brim_w
+    brim_sy = ry + brim_w * 0.92
+    brim_bot = oval(base, brim_sx, brim_sy, 0.018)
+    brim_top = oval(base + 0.014, brim_sx, brim_sy, 0.026)
+    crown_bot = oval(base + 0.014, rx, ry)
+    crown_top = oval(base + 0.014 + crown_h, rx * 0.94, ry * 0.92)
+    bridge(brim_bot, brim_top)
+    bridge(brim_top, crown_bot)
+    bridge(crown_bot, crown_top)
+    cap = bm.verts.new((0.0, 0.0, base + 0.014 + crown_h + 0.008))
+    floor = bm.verts.new((0.0, 0.0, base))
+    for i in range(segs):
+        j = (i + 1) % segs
+        bm.faces.new((crown_top[i], crown_top[j], cap))
+        bm.faces.new((brim_bot[j], brim_bot[i], floor))
+    tilt = Euler((math.radians(7), math.radians(-3), 0.0), "XYZ").to_matrix()
+    origin = Vector((0.0, 0.0, crown))
     for v in bm.verts:
         v.co = origin + tilt @ (v.co - origin)
+    bm.normal_update()
     return mesh_object(f"hat_{kind}", bm, None)
 
 
@@ -1378,65 +1463,85 @@ def main():
     wrist_x = abs(joints["armR"][4].x)
     sleeve_end = elbow_x + (wrist_x - elbow_x) * 0.55
     torso_half = max(0.16, abs(joints["armR"][0].x) * 0.85)
-    # Shirt ends at the waist. Pants start there and stop above the boots.
+    # The shirt tucks well below the belt. Pants climb over that hem and
+    # continue down inside the boot shaft, so skin cannot show at either join.
     waist_z = hip_z + 0.12
-    pant_hem = ankle_z + 0.1
+    shirt_hem = hip_z - 0.04
+    boot_top = ankle_z + 0.16
+    pant_hem = ankle_z - 0.02
 
     def cloth_pred(co, arms=True, legs=False, shorts=False, wraps=False):
         ax = abs(co.x)
         if wraps:
-            return ankle_z - 0.02 < co.z < knee_z - 0.02 and 0.04 < ax < 0.22
+            return pant_hem < co.z < knee_z + 0.04 and 0.015 < ax < 0.34
         if shorts:
-            return (knee_z + thigh_z) * 0.5 < co.z < waist_z + 0.02 and ax < 0.22
+            return (knee_z + thigh_z) * 0.5 < co.z < waist_z + 0.1 and ax < 0.34
         if legs:
-            return pant_hem < co.z < waist_z + 0.015 and 0.04 < ax < 0.22
-        on_torso = waist_z - 0.01 < co.z < neck_joint + 0.01 and ax < torso_half + 0.06
-        on_arm = arms and waist_z + 0.05 < co.z < neck_joint + 0.08 and torso_half * 0.7 < ax < sleeve_end
+            return pant_hem < co.z < waist_z + 0.1 and 0.015 < ax < 0.34
+        # Overlap the sleeve and the chest so the armpit and the front placket stay closed.
+        on_torso = shirt_hem < co.z < neck_joint + 0.02 and ax < 0.46
+        on_arm = arms and hip_z - 0.06 < co.z < neck_joint + 0.12 and 0.08 < ax < sleeve_end + 0.04
         return on_torso or on_arm
 
-    tunic = extract_shell(body, "top_tunic", lambda co: cloth_pred(co, True, False), 0.008)
-    vest = extract_shell(body, "top_vest", lambda co: cloth_pred(co, False, False), 0.008)
-    jacket = extract_shell(body, "top_jacket", lambda co: cloth_pred(co, True, False), 0.009)
-    trousers = extract_shell(body, "legs_trousers", lambda co: cloth_pred(co, False, True), 0.007)
-    shorts = extract_shell(body, "legs_shorts", lambda co: cloth_pred(co, False, False, True), 0.007)
+    tunic = extract_shell(body, "top_tunic", lambda co: cloth_pred(co, True, False), 0.012, outward=0.012)
+    vest = extract_shell(body, "top_vest", lambda co: cloth_pred(co, False, False), 0.012, outward=0.012)
+    jacket = extract_shell(body, "top_jacket", lambda co: cloth_pred(co, True, False), 0.012, outward=0.012)
+    trousers = extract_shell(body, "legs_trousers", lambda co: cloth_pred(co, False, True), 0.009, outward=0.006)
+    shorts = extract_shell(body, "legs_shorts", lambda co: cloth_pred(co, False, False, True), 0.009, outward=0.006)
     wraps = extract_shell(
         body,
         "legs_wraps",
-        lambda co: ankle_z < co.z < knee_z - 0.01 and 0.035 < abs(co.x) < 0.22,
-        0.008,
-        outward=0.006,
+        lambda co: pant_hem < co.z < knee_z + 0.02 and 0.015 < abs(co.x) < 0.34,
+        0.009,
+        outward=0.007,
     )
-    boots = extract_shell(body, "boots", lambda co: co.z < pant_hem + 0.02 and 0.03 < abs(co.x) < 0.22, 0.01, outward=0.006)
+    boots = extract_shell(
+        body,
+        "boots",
+        lambda co: co.z < boot_top and 0.015 < abs(co.x) < 0.34,
+        0.012,
+        outward=0.014,
+    )
     neck_rx = max(
         (abs(v.co.x) for v in body.data.vertices if abs(v.co.z - neck_joint) < 0.04 and abs(v.co.x) < 0.2),
         default=0.07,
     )
     collar = build_collar(neck_joint - 0.01, max(0.09, neck_rx * 1.45), max(0.07, neck_rx * 1.15))
 
+    # Close the front placket. The chest bulge otherwise shows through as a light slit.
+    for shirt in (tunic, vest, jacket):
+        if shirt is None:
+            continue
+        for v in shirt.data.vertices:
+            if v.co.y < -0.01 and abs(v.co.x) < 0.22 and shirt_hem < v.co.z < neck_joint:
+                v.co.y -= 0.016
+        smooth_cloth_normals(shirt)
     # A rolled cuff, not a torn sleeve: thicken the left forearm and drop the right hem a little.
     if jacket:
         elbow_z = joints["armL"][2].z
         for v in jacket.data.vertices:
             if v.co.x > sleeve_end * 0.72 and elbow_z - 0.06 < v.co.z < elbow_z + 0.08:
                 v.co.y *= 1.08
-            if -0.2 < v.co.x < -0.05 and hip_z - 0.02 < v.co.z < hip_z + 0.14:
-                v.co.z -= 0.015
 
     z0, z1 = info["z0"], info["z1"]
     front = info["front"]
 
     def hair_region(style):
         def pred(c, n, style=style):
+            # Head only. An upward normal also matches the tops of the arms,
+            # and those faces become a long black streak in the idle pose.
+            if c.z < neck_z - 0.01 or abs(c.x) > 0.16:
+                return False
             u = (c.z - z0) / max(0.001, z1 - z0)
             # The face is the -Y side. Keep every hair style off it.
-            if c.y < front + 0.09:
+            if c.y < front + 0.06:
                 return False
             if style == "crop":
-                return u > 0.72 or n.z > 0.55
+                return u > 0.62 or n.z > 0.45
             if style == "sweep":
-                return u > 0.7 or (c.x > 0.04 and u > 0.58)
+                return u > 0.55 or c.x > 0.02
             if style == "long":
-                return u > 0.62 or c.y > front + 0.12
+                return u > 0.45 or c.y > front + 0.1
             return False
         return pred
 
@@ -1568,7 +1673,7 @@ def main():
         print("bone", bone.name, "len", (bone.tail_local - bone.head_local).length, "align", round(direction.dot(bone.y_axis), 3))
 
     rigid_head = {
-        "hair_crop", "hair_sweep", "hair_knot", "hair_tuft",
+        "hair_crop", "hair_sweep", "hair_long", "hair_knot", "hair_tuft",
         "hat_cap", "hat_wide", "hat_band", "hat_wrap",
         "acc_earring", "mouth",
     }

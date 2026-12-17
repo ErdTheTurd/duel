@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createPistols } from "../js/pistols.js";
 import { createBrawl } from "../js/brawl.js";
+import { CLOTH, SKIN, clothForSkin, pantsForSkin } from "../js/palette.js";
 
 function stub() {
   return {
@@ -157,6 +158,33 @@ function testGuardBreak() {
   assert.ok(sim.debug.right.hp < 90);
 }
 
+function testClothIsNotSkin() {
+  const parse = (hex) => {
+    const value = parseInt(String(hex).slice(1), 16);
+    return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
+  };
+  const lum = (hex) => {
+    const [r, g, b] = parse(hex);
+    return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+  };
+  // The default amber fighter keeps an orange shirt. Black vanishes on the wall.
+  assert.equal(clothForSkin("amber", "brick"), "brick");
+  assert.equal(clothForSkin("amber", "clay"), "clay");
+  assert.notEqual(clothForSkin("porcelain", "paper"), "paper");
+  for (const skin of Object.keys(SKIN)) {
+    const shirt = clothForSkin(skin, "brick");
+    const pants = pantsForSkin(skin);
+    assert.ok(lum(CLOTH[shirt]) > 0.08, `${skin} shirt ${shirt} is black`);
+    assert.ok(lum(CLOTH[pants]) > 0.08, `${skin} pants ${pants} are black`);
+    const [ar, ag, ab] = parse(SKIN[skin]);
+    for (const picked of [shirt, pants]) {
+      const [br, bg, bb] = parse(CLOTH[picked]);
+      const distance = Math.hypot(ar - br, ag - bg, ab - bb);
+      assert.ok(distance >= 48, `${skin} -> ${picked} (${distance.toFixed(0)})`);
+    }
+  }
+}
+
 const tests = [
   ["foul", testFoul],
   ["faster shot", testFasterShot],
@@ -165,6 +193,7 @@ const tests = [
   ["dodge", testDodge],
   ["block and parry", testBlockAndParry],
   ["guard break", testGuardBreak],
+  ["cloth is not skin", testClothIsNotSkin],
 ];
 
 let failed = 0;
