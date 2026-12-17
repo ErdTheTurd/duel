@@ -422,21 +422,89 @@ def sculpt_proportions(obj):
     obj.data.update()
 
 
-def clean_shell(obj):
+def clean_shell(obj, fill_holes=True):
     bm = bmesh.new()
     bm.from_mesh(obj.data)
     bm.normal_update()
     loose = [v for v in bm.verts if not v.link_faces]
     if loose:
         bmesh.ops.delete(bm, geom=loose, context="VERTS")
-    boundary = [e for e in bm.edges if e.is_boundary]
-    if boundary:
-        bmesh.ops.holes_fill(bm, edges=boundary, sides=12)
+    # Filling every open edge spans a ngon across the chest and shades as a blotch.
+    if fill_holes:
+        boundary = [e for e in bm.edges if e.is_boundary]
+        small = [e for e in boundary if len(e.link_loops) <= 1]
+        if small and len(small) <= 16:
+            bmesh.ops.holes_fill(bm, edges=small, sides=8)
     bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
     bm.to_mesh(obj.data)
     bm.free()
     for poly in obj.data.polygons:
         poly.use_smooth = True
+
+
+def keep_outer_shell(obj):
+    """Drop the inner solidify wall so the shirt is one surface and cannot z-fight itself."""
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    bm.faces.ensure_lookup_table()
+    bm.normal_update()
+    inner = []
+    for face in bm.faces:
+        center = face.calc_center_median()
+        outward = Vector((center.x, center.y, 0.0))
+        if outward.length < 1e-5:
+            outward = Vector((0.0, -1.0, 0.0))
+        else:
+            outward.normalize()
+        if face.normal.dot(outward) < -0.15:
+            inner.append(face)
+    if inner and len(inner) < len(bm.faces) * 0.75:
+        bmesh.ops.delete(bm, geom=inner, context="FACES")
+    bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
+    bm.to_mesh(obj.data)
+    bm.free()
+
+
+def smooth_cloth_normals(obj, iterations=12):
+    """Smooth, then snap normals to a few directions so cel bands stay flat."""
+    mesh = obj.data
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    bm.normal_update()
+    normals = {v.index: v.normal.copy() for v in bm.verts}
+    for _ in range(iterations):
+        nxt = {}
+        for v in bm.verts:
+            acc = normals[v.index].copy()
+            for edge in v.link_edges:
+                acc += normals[edge.other_vert(v).index]
+            if acc.length < 1e-8:
+                acc = Vector((0.0, -1.0, 0.0))
+            nxt[v.index] = acc.normalized()
+        normals = nxt
+    snaps = [
+        Vector((0.0, -1.0, 0.25)),
+        Vector((0.0, 1.0, 0.15)),
+        Vector((1.0, -0.15, 0.1)),
+        Vector((-1.0, -0.15, 0.1)),
+        Vector((0.55, -0.8, 0.2)),
+        Vector((-0.55, -0.8, 0.2)),
+        Vector((0.55, 0.75, 0.15)),
+        Vector((-0.55, 0.75, 0.15)),
+        Vector((0.0, -0.2, 1.0)),
+        Vector((0.0, 0.2, -1.0)),
+    ]
+    snaps = [d.normalized() for d in snaps]
+    ordered = []
+    for i in range(len(mesh.vertices)):
+        n = normals[i]
+        ordered.append(max(snaps, key=lambda d: n.dot(d)))
+    bm.free()
+    try:
+        mesh.use_auto_smooth = True
+    except Exception:
+        pass
+    mesh.normals_split_custom_set_from_vertices(ordered)
 
 
 def extract_shell(src, name, pred, thickness, outward=0.004):
@@ -458,7 +526,9 @@ def extract_shell(src, name, pred, thickness, outward=0.004):
     mod.thickness = thickness
     mod.offset = 1.0
     apply_modifier(obj, mod.name)
-    clean_shell(obj)
+    clean_shell(obj, fill_holes=False)
+    keep_outer_shell(obj)
+    smooth_cloth_normals(obj)
     return obj
 
 
@@ -1445,6 +1515,7 @@ def main():
         for v in shirt.data.vertices:
             if v.co.y < -0.01 and abs(v.co.x) < 0.22 and shirt_hem < v.co.z < neck_joint:
                 v.co.y -= 0.016
+        smooth_cloth_normals(shirt)
     # A rolled cuff, not a torn sleeve: thicken the left forearm and drop the right hem a little.
     if jacket:
         elbow_z = joints["armL"][2].z

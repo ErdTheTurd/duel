@@ -2,7 +2,7 @@ import * as THREE from "../vendor/three/three.module.js";
 import { GLTFLoader } from "../vendor/three/examples/jsm/loaders/GLTFLoader.js";
 import { clone as cloneSkeleton } from "../vendor/three/examples/jsm/utils/SkeletonUtils.js";
 import { CLOTH, EYE, HAIR, PALETTE, SKIN, clothForSkin, pantsForSkin } from "./palette.js";
-import { faceOutlineMaterial, inkMat, makeFaceToon, makeFigureToon, outlineMaterial, paperMat } from "./materials.js";
+import { faceOutlineMaterial, inkMat, makeClothToon, makeFaceToon, makeFigureToon, outlineMaterial, paperMat } from "./materials.js";
 
 const FLASH = new THREE.Color(PALETTE.flash);
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
@@ -35,15 +35,15 @@ function materialFor(meshName, slotName, spec) {
   if (meshName.startsWith("pupil")) return markFlat(new THREE.MeshBasicMaterial({ color: EYE[spec.eyeColor] || PALETTE.ink }));
   if (meshName.startsWith("brow") || meshName === "mouth") return markFlat(inkMat());
   if (meshName.startsWith("hair")) return makeFigureToon(hair);
-  if (meshName === "collar") return makeFigureToon(cloth);
-  if (meshName === "boots" || meshName === "acc_belt" || meshName === "waistband") return makeFigureToon(PALETTE.ink);
+  if (meshName === "collar") return makeClothToon(cloth);
+  if (meshName === "boots" || meshName === "acc_belt" || meshName === "waistband") return makeClothToon(PALETTE.ink);
   if (meshName === "acc_earring") return makeFigureToon(PALETTE.clay);
-  if (meshName.startsWith("buttons")) return makeFigureToon(cloth);
+  if (meshName.startsWith("buttons")) return makeClothToon(cloth);
   if (meshName === "hat_band" || meshName === "hat_wrap" || meshName === "top_sash" || meshName === "acc_scarf" || meshName === "acc_wraps") {
-    return makeFigureToon(trim);
+    return makeClothToon(trim);
   }
-  if (meshName.startsWith("legs")) return makeFigureToon(pants);
-  if (meshName.startsWith("hat") || meshName.startsWith("top")) return makeFigureToon(cloth);
+  if (meshName.startsWith("legs")) return makeClothToon(pants);
+  if (meshName.startsWith("hat") || meshName.startsWith("top")) return makeClothToon(cloth);
   if (slotName === "Face") return makeFaceToon(skin);
   if (slotName === "Boot") return makeFigureToon(PALETTE.ink);
   if (slotName === "Cloth") return makeFigureToon(cloth);
