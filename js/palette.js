@@ -114,15 +114,31 @@ function luminance(hex) {
 
 const SHIRT_COLORS = ["paper", "clay", "pine", "ink", "dust"];
 
-/** A shirt that sits too close to the skin reads as bare skin. */
+function channelDistance(a, b) {
+  const parse = (hex) => {
+    const value = parseInt(String(hex).slice(1), 16);
+    return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
+  };
+  const [ar, ag, ab] = parse(a);
+  const [br, bg, bb] = parse(b);
+  return Math.hypot(ar - br, ag - bg, ab - bb);
+}
+
+/** Far enough that a garment cannot read as bare skin. */
+function separates(skinHex, clothHex) {
+  return channelDistance(skinHex, clothHex) >= 85
+    && Math.abs(luminance(skinHex) - luminance(clothHex)) >= 0.14;
+}
+
+/** A shirt or pair of pants that sits too close to the skin reads as bare skin. */
 export function clothForSkin(skinKey, clothKey) {
   const skin = SKIN[skinKey] || SKIN.amber;
   const key = CLOTH[clothKey] ? clothKey : "clay";
-  if (Math.abs(luminance(skin) - luminance(CLOTH[key])) >= 0.12) return key;
+  if (separates(skin, CLOTH[key])) return key;
   let best = "pine";
   let gap = -1;
   for (const candidate of SHIRT_COLORS) {
-    const next = Math.abs(luminance(skin) - luminance(CLOTH[candidate]));
+    const next = channelDistance(skin, CLOTH[candidate]);
     if (next > gap) {
       gap = next;
       best = candidate;

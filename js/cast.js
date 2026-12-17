@@ -252,8 +252,12 @@ export function randomFigure(avoidName = "", avoidCloth = "") {
     hat: look.hat,
     accessory: look.accessory,
   });
-  if (avoidCloth && hexDistance(clothHex(figure.cloth), clothHex(avoidCloth)) < 100) {
-    figure.cloth = clothUnlike(figure.skin, avoidCloth);
+  if (avoidCloth) {
+    // A generated opponent wears full trousers, never a skin-colored or missing leg.
+    figure.legs = "trousers";
+    if (hexDistance(clothHex(figure.cloth), clothHex(avoidCloth)) < 100) {
+      figure.cloth = clothUnlike(figure.skin, avoidCloth);
+    }
   }
   return figure;
 }

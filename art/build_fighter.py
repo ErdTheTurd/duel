@@ -520,37 +520,52 @@ def ribbon(name, points, width, depth):
 
 
 def build_hat(kind, crown, radius):
-    """A low crown with a brim. Cap is a short hat; wide is the same hat with a broader brim."""
+    """Closed low crown and an even brim. Built from rings so the brim is not a torn cone."""
     bm = bmesh.new()
-    crown_h = 0.048 if kind == "cap" else 0.055
-    brim = radius * (0.7 if kind == "cap" else 1.2)
-    rx = radius * 0.96
-    ry = radius * 0.86
-    bmesh.ops.create_cone(
-        bm,
-        cap_ends=True,
-        segments=16,
-        radius1=rx,
-        radius2=rx * 0.9,
-        depth=crown_h,
-    )
-    for v in bm.verts:
-        v.co.z += crown + crown_h * 0.55
-        v.co.y *= ry / max(rx, 0.001)
-    bm.normal_update()
-    bottom = [f for f in bm.faces if f.normal.z < -0.5]
-    caps, _ = extrude(bm, bottom, Vector((0, 0, -0.006)), 1.0)
-    for v in cap_verts(caps):
-        horiz = Vector((v.co.x, v.co.y, 0))
-        if horiz.length > 1e-4:
-            v.co += horiz.normalized() * brim
-        # The front brim lifts so the eyes stay visible.
-        if v.co.y < 0:
-            v.co.z += 0.032 if kind == "cap" else 0.04
-    tilt = Euler((math.radians(8), math.radians(-4), math.radians(2)), "XYZ").to_matrix()
-    origin = Vector((0, 0, crown))
+    segs = 24
+    crown_h = 0.04 if kind == "cap" else 0.046
+    brim_w = radius * (0.52 if kind == "cap" else 0.92)
+    rx = max(0.07, radius * 0.88)
+    ry = rx * 0.9
+    base = crown + 0.008
+
+    def oval(z, sx, sy, front_lift=0.0):
+        ring = []
+        for i in range(segs):
+            a = (i / segs) * math.tau
+            x = math.cos(a) * sx
+            y = math.sin(a) * sy
+            zz = z
+            if front_lift and y < 0:
+                zz += front_lift * (-y / max(sy, 0.001))
+            ring.append(bm.verts.new((x, y, zz)))
+        return ring
+
+    def bridge(lower, upper):
+        for i in range(segs):
+            j = (i + 1) % segs
+            bm.faces.new((lower[i], lower[j], upper[j], upper[i]))
+
+    brim_sx = rx + brim_w
+    brim_sy = ry + brim_w * 0.92
+    brim_bot = oval(base, brim_sx, brim_sy, 0.018)
+    brim_top = oval(base + 0.014, brim_sx, brim_sy, 0.026)
+    crown_bot = oval(base + 0.014, rx, ry)
+    crown_top = oval(base + 0.014 + crown_h, rx * 0.94, ry * 0.92)
+    bridge(brim_bot, brim_top)
+    bridge(brim_top, crown_bot)
+    bridge(crown_bot, crown_top)
+    cap = bm.verts.new((0.0, 0.0, base + 0.014 + crown_h + 0.008))
+    floor = bm.verts.new((0.0, 0.0, base))
+    for i in range(segs):
+        j = (i + 1) % segs
+        bm.faces.new((crown_top[i], crown_top[j], cap))
+        bm.faces.new((brim_bot[j], brim_bot[i], floor))
+    tilt = Euler((math.radians(7), math.radians(-3), 0.0), "XYZ").to_matrix()
+    origin = Vector((0.0, 0.0, crown))
     for v in bm.verts:
         v.co = origin + tilt @ (v.co - origin)
+    bm.normal_update()
     return mesh_object(f"hat_{kind}", bm, None)
 
 
@@ -1378,35 +1393,44 @@ def main():
     wrist_x = abs(joints["armR"][4].x)
     sleeve_end = elbow_x + (wrist_x - elbow_x) * 0.55
     torso_half = max(0.16, abs(joints["armR"][0].x) * 0.85)
-    # Shirt ends at the waist. Pants start there and stop above the boots.
+    # The shirt tucks well below the belt. Pants climb over that hem and
+    # continue down inside the boot shaft, so skin cannot show at either join.
     waist_z = hip_z + 0.12
-    pant_hem = ankle_z + 0.1
+    shirt_hem = hip_z - 0.04
+    boot_top = ankle_z + 0.16
+    pant_hem = ankle_z - 0.02
 
     def cloth_pred(co, arms=True, legs=False, shorts=False, wraps=False):
         ax = abs(co.x)
         if wraps:
-            return ankle_z - 0.02 < co.z < knee_z - 0.02 and 0.04 < ax < 0.22
+            return pant_hem < co.z < knee_z + 0.04 and 0.015 < ax < 0.34
         if shorts:
-            return (knee_z + thigh_z) * 0.5 < co.z < waist_z + 0.02 and ax < 0.22
+            return (knee_z + thigh_z) * 0.5 < co.z < waist_z + 0.1 and ax < 0.34
         if legs:
-            return pant_hem < co.z < waist_z + 0.015 and 0.04 < ax < 0.22
-        on_torso = waist_z - 0.01 < co.z < neck_joint + 0.01 and ax < torso_half + 0.06
-        on_arm = arms and waist_z + 0.05 < co.z < neck_joint + 0.08 and torso_half * 0.7 < ax < sleeve_end
+            return pant_hem < co.z < waist_z + 0.1 and 0.015 < ax < 0.34
+        on_torso = shirt_hem < co.z < neck_joint + 0.01 and ax < torso_half + 0.1
+        on_arm = arms and shirt_hem + 0.08 < co.z < neck_joint + 0.08 and torso_half * 0.55 < ax < sleeve_end
         return on_torso or on_arm
 
-    tunic = extract_shell(body, "top_tunic", lambda co: cloth_pred(co, True, False), 0.008)
-    vest = extract_shell(body, "top_vest", lambda co: cloth_pred(co, False, False), 0.008)
-    jacket = extract_shell(body, "top_jacket", lambda co: cloth_pred(co, True, False), 0.009)
-    trousers = extract_shell(body, "legs_trousers", lambda co: cloth_pred(co, False, True), 0.007)
-    shorts = extract_shell(body, "legs_shorts", lambda co: cloth_pred(co, False, False, True), 0.007)
+    tunic = extract_shell(body, "top_tunic", lambda co: cloth_pred(co, True, False), 0.01, outward=0.008)
+    vest = extract_shell(body, "top_vest", lambda co: cloth_pred(co, False, False), 0.01, outward=0.008)
+    jacket = extract_shell(body, "top_jacket", lambda co: cloth_pred(co, True, False), 0.01, outward=0.008)
+    trousers = extract_shell(body, "legs_trousers", lambda co: cloth_pred(co, False, True), 0.009, outward=0.006)
+    shorts = extract_shell(body, "legs_shorts", lambda co: cloth_pred(co, False, False, True), 0.009, outward=0.006)
     wraps = extract_shell(
         body,
         "legs_wraps",
-        lambda co: ankle_z < co.z < knee_z - 0.01 and 0.035 < abs(co.x) < 0.22,
-        0.008,
-        outward=0.006,
+        lambda co: pant_hem < co.z < knee_z + 0.02 and 0.015 < abs(co.x) < 0.34,
+        0.009,
+        outward=0.007,
     )
-    boots = extract_shell(body, "boots", lambda co: co.z < pant_hem + 0.02 and 0.03 < abs(co.x) < 0.22, 0.01, outward=0.006)
+    boots = extract_shell(
+        body,
+        "boots",
+        lambda co: co.z < boot_top and 0.015 < abs(co.x) < 0.34,
+        0.012,
+        outward=0.014,
+    )
     neck_rx = max(
         (abs(v.co.x) for v in body.data.vertices if abs(v.co.z - neck_joint) < 0.04 and abs(v.co.x) < 0.2),
         default=0.07,

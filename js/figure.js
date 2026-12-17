@@ -37,7 +37,7 @@ function materialFor(meshName, slotName, spec) {
   if (meshName === "collar") return makeFigureToon(cloth);
   if (meshName === "boots" || meshName === "acc_belt" || meshName === "waistband") return makeFigureToon(PALETTE.ink);
   if (meshName === "acc_earring") return makeFigureToon(PALETTE.clay);
-  if (meshName === "hat_band" || meshName === "hat_wrap" || meshName === "top_sash" || meshName === "legs_wraps" || meshName === "acc_scarf" || meshName === "acc_wraps" || meshName.startsWith("buttons")) {
+  if (meshName === "hat_band" || meshName === "hat_wrap" || meshName === "top_sash" || meshName === "acc_scarf" || meshName === "acc_wraps" || meshName.startsWith("buttons")) {
     return makeFigureToon(trim);
   }
   if (meshName.startsWith("hat") || meshName.startsWith("top") || meshName.startsWith("legs")) return makeFigureToon(cloth);

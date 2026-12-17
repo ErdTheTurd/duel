@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createPistols } from "../js/pistols.js";
 import { createBrawl } from "../js/brawl.js";
+import { CLOTH, SKIN, clothForSkin } from "../js/palette.js";
 
 function stub() {
   return {
@@ -157,6 +158,22 @@ function testGuardBreak() {
   assert.ok(sim.debug.right.hp < 90);
 }
 
+function testClothIsNotSkin() {
+  const parse = (hex) => {
+    const value = parseInt(String(hex).slice(1), 16);
+    return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
+  };
+  for (const skin of Object.keys(SKIN)) {
+    for (const cloth of ["paper", "clay", "pine", "ink", "dust", "bone", "brick"]) {
+      const picked = clothForSkin(skin, cloth);
+      const [ar, ag, ab] = parse(SKIN[skin]);
+      const [br, bg, bb] = parse(CLOTH[picked]);
+      const distance = Math.hypot(ar - br, ag - bg, ab - bb);
+      assert.ok(distance >= 85, `${skin} + ${cloth} -> ${picked} (${distance.toFixed(0)})`);
+    }
+  }
+}
+
 const tests = [
   ["foul", testFoul],
   ["faster shot", testFasterShot],
@@ -165,6 +182,7 @@ const tests = [
   ["dodge", testDodge],
   ["block and parry", testBlockAndParry],
   ["guard break", testGuardBreak],
+  ["cloth is not skin", testClothIsNotSkin],
 ];
 
 let failed = 0;
